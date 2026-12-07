@@ -78,7 +78,7 @@ the values mean.
   0x016, 0x01A, 0x05B). An entity with no counterpart makes the translator drop the packet. In the other direction a
   client request for a 2010 index that nothing maps to is dropped too, which is what stalls the client if it needs
   that actor (see the Home Point note below).
-- **Coverage**: 256 zones (ids 0..255), 108,237 entries of which 83,282 are mapped (the largest zone has 1,015 entries).
+- **Coverage**: 256 zones (ids 0..255), 108,237 entries of which 83,435 are mapped (the largest zone has 1,015 entries).
   Example, zone 232 (Port San d'Oria): `[0x55] = 0x55`, `[0x56] = 0x56` (Home Point #1, added by the suffix pass),
   `[0x57] = 0xFFFF` (Home Point #2, no 2010 equivalent), `[0x5B] = 0x57`.
 - **`hasZoneData(zone)`** is true if the zone has a record in `dialog_map.bin` or `entity_map.bin`. When both files are
@@ -91,6 +91,19 @@ the values mean.
   name without a trailing ` #N` is the same ("Home Point" ↔ "Home Point #1"), in index order. On the shipped map that
   adds 24 pairings, all Home Point #1. The 2010 opening cutscenes of the three San d'Oria cities list the Home Point as a
   required actor.
+- **Hints pass**: `tools/compat/entity_map_hints.py` adds pairs that were checked by hand, listed per client version in
+  its `HINTS` table. They cover unnamed actors whose events were reworked after the older client shipped, so neither
+  the event alignment nor the suffix pass can find them. For `20100904_2`: zone 184 (Lower Delkfutt's Tower) maps
+  today's `0x12F` → `0x118` and `0x136` → `0x11F`. The 2010 CoP intro (event 22) needs both, and today that event is
+  split into 22 and 36-39, played by the same cast at +0x17. A hint fills a slot only if today's index is unmapped
+  and no other index maps to that 2010 index. Otherwise it is skipped and the build output says why, so a stale hint
+  shows up after the alignment improves. The shipped `20100904_2` file already has its hints.
+  - **Adding one**: append `(zone, today's index, older index, why)` to the version's list, once you have checked that
+    both are the same actor (the event that needs it, its place in the cast, its neighbours' mapping). A wrong pair
+    shows today's NPC to the older client, and the Crystal module's NPC lists follow this map.
+  - **Finding candidates**: `python entity_map_hints.py --suggest <version> <entity_map.bin>` (with `XI_OLD` and
+    `XI_OLD_HIGH_SHIFT` set) lists unmapped 2010 event actors whose neighbours both map with the same offset onto a
+    free index of today. It only prints them: the rule also finds wrong pairs, so check each one before adding it.
 
 ### `events.bin`: events the 2010 client has
 
@@ -101,7 +114,11 @@ This one is a set, not a map. The record values are event numbers.
   event files `5820 + zone` and the extra files `56911 + zone` and `65691 + zone`. A file's zone comes from its entity
   blocks, otherwise from its id. Zone ids here can exceed 255 (the shipped file goes up to 1008).
 - **Server use**: `IdMaps::hasEvent(zone, event)`. S2C event packets for an event the zone's 2010 files lack are not
-  sent. Without the file (or when it is empty) every event is allowed.
+  sent. A zone-in event goes out in the 0x00A instead, and is checked there: if the files lack it, the 0x00A is sent
+  as one with no zone-in event, since the client would otherwise keep the screen black waiting for it. Either way the
+  server ends its side of the event without the finish handler and logs
+  `legacy: [zone-in ]event <event> in zone <zone> is not in the legacy data; skipped for <name>`. Without the file (or
+  when it is empty) every event is allowed.
 - **Coverage**: 255 zones, 21,756 events in total (the largest zone has 976).
 - **Not checked**: that an event's *script* matches today's; only that it exists. See `docs/event-compare.md` and
   `docs/event-params.md` for the script comparison.
@@ -152,7 +169,9 @@ sh build_maps.sh <older install root> <cache tag> <version> [high shift]
 
 `build_maps.sh` sets `XI_OLD`, `XI_OLD_TAG` and `XI_OLD_HIGH_SHIFT`, then runs the four generators
 (`dialog_map.py`, `entity_map.py`, `item_map.py`, `event_map.py`) and writes into this repository's
-`res/compatibility/<version>/`. All four read the installs through `ffxidat.py`, so both must be present on the machine:
+`res/compatibility/<version>/`. Right after `entity_map.py` it runs the hints pass for `<version>` and then the suffix
+pass, both in place on `entity_map.bin`. Everything reads the installs through `ffxidat.py`, so both must be present on
+the machine:
 
 | Variable | Meaning |
 |---|---|
@@ -161,16 +180,15 @@ sh build_maps.sh <older install root> <cache tag> <version> [high shift]
 | `XI_OLD_TAG` | names the generators' caches (default `ps2`). |
 | `XI_OLD_HIGH_SHIFT` | zone files for zones 256+ sit this many ids lower in the older install (`1320` for the final PS2 install). |
 
-After `entity_map.py`, run the suffix pass:
+To preview the two passes on an existing map, run them by hand without an output path:
 
 ```
 cd tools/compat
-XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python entity_map_suffix.py <in entity_map.bin> <out entity_map.bin>
+python entity_map_hints.py <version> <in entity_map.bin> [<out entity_map.bin>]
+XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python entity_map_suffix.py <in entity_map.bin> [<out entity_map.bin>]
 ```
 
-Leave out the second argument to preview the pairings only.
-
-**Caveat: the shipped files are not reproducible from the install used for this work.** Regenerating from the install this work was done on (the FFXI-PS2 repo's `install/image/ffxi`) gives `entity_map.bin` with 243 zones (shipped: 256) and `items.bin` with 12,413 items (shipped: 12,392), and the bytes differ. The shipped maps were built from different inputs. The retail build is `20100904` plus a ROM4 update that is kept apart in that repo (`rom4-new/`), and which of the two states was installed when the shipped files were built is not recorded. Until that is settled, treat the shipped files as the reference, patch them rather than regenerating them, and compare any regenerated file against them (zone counts, `cmp`) before replacing one.
+**Caveat: the shipped files are not reproducible from the install used for this work.** Regenerating from the install this work was done on (the FFXI-PS2 repo's `install/image/ffxi`) gives `entity_map.bin` with 243 zones (shipped: 256) and `items.bin` with 12,413 items (shipped: 12,392), and the bytes differ. The shipped maps were built from different inputs. The retail build is `20100904` plus a ROM4 update that is kept apart in that repo (`rom4-new/`), and which of the two states was installed when the shipped files were built is not recorded. Until that is settled, treat the shipped files as the reference, patch them rather than regenerating them, and compare any regenerated file against them (zone counts, `cmp`) before replacing one. To patch `entity_map.bin`, add the pair to `HINTS` and run the hints pass on the file in place (`python entity_map_hints.py <version> <file> <file>`). The Crystal module's NPC lists follow this map, so a newly mapped NPC also has to leave `modules/crystal/data/zones/*/npcs.yaml`.
 
 On Windows the event generator needs the `TMP` environment variable (it caches the parsed event files there).
 

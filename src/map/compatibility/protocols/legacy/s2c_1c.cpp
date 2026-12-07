@@ -491,7 +491,8 @@ auto mapVendorParams(CBasicPacket& packet, const uint16 zone, const uint16 event
 // Legacy clients can only run events that are in their own zone files. For a newer event they never
 // send the end, and the player stays locked (Dkhaaya, zone 50). So the event isn't sent: the client
 // gets a 0x052 release instead, and the server closes its side without the finish handler, as if the
-// event never started. No quest progress, no reward.
+// event never started (skipMissingEvent). No quest progress, no reward.
+// Zone-in events go out in the 0x00A instead and are checked there (s2c_00.cpp).
 // The Home Point event (8700) is sent as the zone's legacy Home Point event.
 // A map seller's params are rewritten for its legacy menu (0x034 only: the other two carry no params).
 template <size_t kEventNumOffset>
@@ -521,12 +522,7 @@ auto eventGuard(MapSession* PSession, CBasicPacket& packet) -> Result
         return Result::Pass;
     }
 
-    auto* PChar = PSession->PChar.get();
-    ShowInfoFmt("legacy: event {} in zone {} is not in the legacy data; skipped for {}", event, zone, PChar ? PChar->getName() : "?");
-    if (PChar && PChar->currentEvent && PChar->currentEvent->eventId == event)
-    {
-        PChar->endCurrentEvent();
-    }
+    skipMissingEvent(PSession, "event", zone, event);
 
     packet.setType(0x052);
     packet.setSize(0x08);
@@ -558,6 +554,17 @@ auto zoneDialog(MapSession* PSession, CBasicPacket& packet) -> Result
 }
 
 } // namespace
+
+// The player misses a cutscene and whatever its finish handler would give, so this is a warning.
+void skipMissingEvent(MapSession* PSession, const char* what, const uint16 zone, const uint16 event)
+{
+    auto* PChar = PSession->PChar.get();
+    ShowWarningFmt("legacy: {} {} in zone {} is not in the legacy data; skipped for {}", what, event, zone, PChar ? PChar->getName() : "?");
+    if (PChar && PChar->currentEvent && PChar->currentEvent->eventId == event)
+    {
+        PChar->endCurrentEvent();
+    }
+}
 
 void registerS2C_1C(compatibility::Protocol& p)
 {

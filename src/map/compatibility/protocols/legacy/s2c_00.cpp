@@ -20,7 +20,9 @@
 */
 
 #include "groups.h"
+#include "ids.h"
 
+#include "entities/char_entity.h"
 #include "map_session.h"
 
 #include <algorithm>
@@ -63,10 +65,37 @@ auto clampChocoboIndex(const uint8 flags) -> uint8
     return flags;
 }
 
+// A zone-in event goes out in the 0x00A, not as a 0x032, so eventGuard (s2c_1c.cpp) never sees it. Legacy clients
+// start it when EventNum is not 0 and hold back the zone fade-in until it runs, so an event their files lack leaves
+// the screen black (RoV 2-1's event 51 in Lower Delkfutt's Tower). Such an event is dropped and the packet made to
+// read as one with no zone-in event, which takes three fields:
+//   EventNum      0x62: the trigger. EventPara 0x64, EventMode 0x66 and EventNo 0x40 are only read with it.
+//   SendCount     0xAC: on zone-in, legacy clients wait for that many flagged NPCs; the server sends 1 with an event.
+//   server_status 0x1F: the player's own status, sent as Event with an event.
+void dropMissingZoneInEvent(MapSession* PSession, CBasicPacket& packet)
+{
+    const auto zone  = packet.ref<uint16>(0x62);
+    const auto event = packet.ref<uint16>(0x64);
+    if (zone == 0 || ids::hasEvent(zone, event))
+    {
+        return;
+    }
+
+    // Ending the server's event also resets the player's animation (none, dead or mounted).
+    skipMissingEvent(PSession, "zone-in event", zone, event);
+
+    const auto* PChar        = PSession->PChar.get();
+    packet.ref<uint16>(0x62) = 0;
+    packet.ref<uint16>(0xAC) = 0;
+    packet.ref<uint8>(0x1F)  = PChar ? static_cast<uint8>(PChar->animation) : 0;
+}
+
 // 0x00A - GP_SERV_LOGIN
 // Same layout as today. Only values legacy clients can't show are fixed.
-auto login(MapSession* /* PSession */, CBasicPacket& packet) -> Result
+auto login(MapSession* PSession, CBasicPacket& packet) -> Result
 {
+    dropMissingZoneInEvent(PSession, packet);
+
     packet.ref<uint8>(0x20) = clampChocoboIndex(packet.ref<uint8>(0x20));
 
     // Remove Monstrosity data
