@@ -188,6 +188,35 @@ python entity_map_hints.py <version> <in entity_map.bin> [<out entity_map.bin>]
 XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python entity_map_suffix.py <in entity_map.bin> [<out entity_map.bin>]
 ```
 
+## Cutscene actor lists (`modules/crystal/lua/legacy_event_actors.lua`)
+
+Not a map and not in this folder, but built from the same install: for each event of the older client, the actors
+(NPCs) it uses, as a Lua data file the server loads with the Crystal module. `build_maps.sh` doesn't write it, since
+it only writes to this folder; run it by hand:
+
+```
+cd tools/compat
+XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python event_actors.py <version> ../../res/compatibility/<version>/entity_map.bin ../../modules/crystal/lua/legacy_event_actors.lua
+```
+
+- **Why**: before an event starts, the older client checks that every actor it uses is loaded and requests each
+  missing one (0x016), one at a time, every ~4 s. The 2010 PS2 sends nothing else meanwhile, and the server only
+  answers client datagrams, so the CoP intro's 22 actors took about 95 s to arrive.
+- **Content**: `xi.compat.eventActors[<version>][zone][event]`: the actors whose block in the zone's event file
+  carries the event, in file order (the order the client checks them), as the older client's own indexes. Kept:
+  events of the zone's own block (zone-ins, trigger areas, battlefields) with an actor, and other events with two or
+  more. Only zones `entity_map.bin` has. For `20100904_2`: 200 zones, 4,241 events, 23,643 actors, 269 of them with
+  no index today.
+- **Server use**: `src/map/compatibility/preload.cpp`. When the server queues an event for a translated client in
+  reply to a client packet (the zone-in 0x00A, 0x032-0x034), it maps the event's actors through `entity_map.bin` and
+  sends each one's spawn packet, the reply a request would get, right away. On zone-in it also flags them (0x00E
+  offset 0x1A bit 0) and sets the 0x00A's `SendCount` to their number: the client holds a zone-in event until it has
+  that many flagged NPCs, or a ~10 s countdown ends. An event with no list, an actor with no index today and an event
+  the server starts on its own (a timer) work as before. Debug log:
+  `compatibility: sent <n> of <m> actors ahead for event <event> in zone <zone> to <name>`.
+- **Regenerate** when the older install or the zone list changes. A new hint in `entity_map.bin` needs no
+  regeneration, since the lists hold the older client's indexes.
+
 **Caveat: the shipped files are not reproducible from the install used for this work.** Regenerating from the install this work was done on (the FFXI-PS2 repo's `install/image/ffxi`) gives `entity_map.bin` with 243 zones (shipped: 256) and `items.bin` with 12,413 items (shipped: 12,392), and the bytes differ. The shipped maps were built from different inputs. The retail build is `20100904` plus a ROM4 update that is kept apart in that repo (`rom4-new/`), and which of the two states was installed when the shipped files were built is not recorded. Until that is settled, treat the shipped files as the reference, patch them rather than regenerating them, and compare any regenerated file against them (zone counts, `cmp`) before replacing one. To patch `entity_map.bin`, add the pair to `HINTS` and run the hints pass on the file in place (`python entity_map_hints.py <version> <file> <file>`). The Crystal module's NPC lists follow this map, so a newly mapped NPC also has to leave `modules/crystal/data/zones/*/npcs.yaml`.
 
 On Windows the event generator needs the `TMP` environment variable (it caches the parsed event files there).
