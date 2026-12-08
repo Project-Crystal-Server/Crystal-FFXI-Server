@@ -25,7 +25,6 @@
 #include "profile.h"
 
 #include "common/logging.h"
-#include "common/lua.h"
 
 #include "entities/char_entity.h"
 #include "map_session.h"
@@ -35,7 +34,6 @@
 #include <algorithm>
 #include <mutex>
 #include <optional>
-#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -90,39 +88,6 @@ auto eventStart(CBasicPacket& packet) -> std::optional<EventStart>
     }
 }
 
-template <typename Key>
-auto child(const sol::optional<sol::table>& table, const Key& key) -> sol::optional<sol::table>
-{
-    if (!table)
-    {
-        return sol::nullopt;
-    }
-    return table->get<sol::optional<sol::table>>(key);
-}
-
-// xi.compat.eventActors[version][zone][event]: empty when any level is missing.
-auto actorList(const std::string& version, const uint16 zone, const uint16 event) -> std::vector<uint16>
-{
-    const auto byVersion = child(child(lua["xi"].get<sol::optional<sol::table>>(), "compat"), "eventActors");
-    const auto list      = child(child(child(byVersion, version), static_cast<int>(zone)), static_cast<int>(event));
-
-    std::vector<uint16> out;
-    if (!list)
-    {
-        return out;
-    }
-
-    for (size_t i = 1; i <= list->size(); ++i)
-    {
-        const auto index = list->get<sol::optional<int>>(i);
-        if (index && *index >= 0 && *index < 0x1000)
-        {
-            out.push_back(static_cast<uint16>(*index));
-        }
-    }
-    return out;
-}
-
 // The entity types the request handler answers for (packets/c2s/0x016_charreq.cpp).
 auto actorEntity(CCharEntity* PChar, const uint16 actIndex) -> CBaseEntity*
 {
@@ -143,7 +108,7 @@ auto eventActors(const Profile& profile, CCharEntity* PChar, const EventStart& s
         return actors;
     }
 
-    const auto list = actorList(profile.name(), start.zone, start.event);
+    const auto list = profile.maps().cutscene(start.zone, start.event);
     listed          = list.size();
     for (const auto old : list)
     {

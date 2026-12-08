@@ -34,9 +34,9 @@ struct MapSession;
 // Before an event starts, an older client checks that every actor the event uses is loaded and requests a missing
 // one (0x016), one at a time, retrying every few seconds. The 2010 PS2 sends nothing else while it waits, and the
 // server only answers client datagrams, so a cutscene with 20 actors took over a minute to start. When the server
-// starts an event that has a list in xi.compat.eventActors[<profile>][zone][event] (actor indexes in the client's
-// own numbering; modules/crystal/lua/legacy_event_actors.lua, from tools/compat/event_actors.py), it sends those
-// actors right away: the same packet the request would have got. An event with no list works as before.
+// starts an event that has a list in the profile's cutscene_map.bin (IdMaps::cutscene: actor indexes in the
+// client's own numbering, from tools/compat/cutscene_map.py), it sends those actors right away: the same packet the
+// request would have got. An event with no list works as before.
 //
 // A zone-in event works differently. The client drops NPC packets until it has set the zone up, then holds the
 // event until it has received as many flagged NPCs (0x00E offset 0x1A bit 0) as the 0x00A's SendCount, or a

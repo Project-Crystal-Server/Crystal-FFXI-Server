@@ -16,15 +16,6 @@ PS2 client always ends the CoP intro (Lower Delkfutt's Tower event 22) with opti
 (events 36-39), and any other option begins the mission as event 39 does. This applies to every player: on today's
 client, skipping the intro begins the mission too.
 
-## Cutscene actors for the 2010 client
-
-`lua/legacy_event_actors.lua` lists, for each event of the 2010 PS2 client, the NPCs it uses. When the server starts
-one of those events for a 2010 client, it sends the NPCs at once (`src/map/compatibility/preload.cpp`) instead of
-waiting for the client to ask for them one by one, every ~4 s. Before this, the CoP intro took about two minutes to
-start. It's a data file, keyed by client version, and changes nothing for other clients. It is generated: rerun
-`tools/compat/event_actors.py` rather than editing it (see `res/compatibility/README.md`). Lists added by hand belong
-in another file of this folder that adds to the same table.
-
 ## Turning off what the 2010 PS2 client lacks
 
 Turns off the NPCs, mobs and items the 2010 PS2 client (patch `20100904_2`) has no entry for, so a server
