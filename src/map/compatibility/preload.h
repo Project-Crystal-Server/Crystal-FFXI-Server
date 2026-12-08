@@ -25,6 +25,7 @@
 
 #include <cstddef>
 
+class CBasicPacket;
 class CCharEntity;
 struct MapSession;
 
@@ -37,20 +38,27 @@ struct MapSession;
 // own numbering; modules/crystal/lua/legacy_event_actors.lua, from tools/compat/event_actors.py), it sends those
 // actors right away: the same packet the request would have got. An event with no list works as before.
 //
-// On zone-in, the client also holds the event until it has received as many flagged NPCs (0x00E offset 0x1A
-// bit 0) as the 0x00A's SendCount, or a ~10 s countdown ends. The actors sent with a zone-in event are flagged
-// and counted, so the hold ends as soon as they arrive.
+// A zone-in event works differently. The client drops NPC packets until it has set the zone up, then holds the
+// event until it has received as many flagged NPCs (0x00E offset 0x1A bit 0) as the 0x00A's SendCount, or a
+// ~10 s countdown ends; meanwhile it sends only one datagram, the one with its 0x00C. So the actors are worked out
+// with the 0x00A (SendCount gets their number), sent just before that 0x00C is handled (ahead of everything it
+// queues, so they fit in the one reply: 32 packets, 2,500 bytes), and flagged while the event runs. The player's
+// own character and the actors of the zone's idle event (65534), which the client waits for next, go right after
+// them, unflagged.
 namespace compatibility::preload
 {
 
+// Before a client packet from a translated client is dispatched: a 0x00C sends the pending zone-in actors.
+void beforeDispatch(MapSession* PSession, CCharEntity* PChar, CBasicPacket& packet);
+
 // After a client packet from a translated client was dispatched. queued is the size of PChar's packet list
-// before it: the event packets queued since then (0x00A zone-in, 0x032-0x034) get their actors.
+// before it: the event packets queued since then get their actors (0x032-0x034) or have them worked out (0x00A).
 void afterDispatch(MapSession* PSession, CCharEntity* PChar, size_t queued);
 
 // The number of actors sent with the character's zone-in event (0: none), for the 0x00A's SendCount.
 auto zoneInActorCount(const CCharEntity* PChar) -> uint16;
 
-// Whether an NPC (today's index) was sent with the character's zone-in event, while that event runs.
+// Whether an NPC (today's index) is one of the character's zone-in actors, until that event ends.
 auto isZoneInActor(const CCharEntity* PChar, uint16 actIndex) -> bool;
 
 } // namespace compatibility::preload

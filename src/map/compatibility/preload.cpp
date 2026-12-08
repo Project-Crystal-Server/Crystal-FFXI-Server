@@ -30,6 +30,7 @@
 #include "entities/char_entity.h"
 #include "map_session.h"
 #include "packets/basic.h"
+#include "packets/char_status.h"
 
 #include <algorithm>
 #include <mutex>
@@ -52,8 +53,25 @@ struct EventStart
     bool   zoneIn = false;
 };
 
-std::mutex                                      gMutex;
-std::unordered_map<uint32, std::vector<uint16>> gZoneInActors; // by charid: today's indexes sent with its zone-in event
+// The zone's idle event. The zone's own block carries it in some zones, and then the client also waits for its
+// actors at a zone-in event.
+constexpr uint16 kIdleEvent = 0xFFFE;
+
+// The actors of a character's zone-in event: worked out with the 0x00A (its SendCount needs their number), sent
+// with the client's 0x00C, and flagged while the event runs. The idle event's actors go along, unflagged.
+struct ZoneIn
+{
+    uint16              zone       = 0;
+    uint16              event      = 0;
+    size_t              listed     = 0;    // in the list, including actors the server has no entity for
+    std::vector<uint16> actors     = {};   // today's indexes
+    size_t              idleListed = 0;    // the same for the idle event
+    std::vector<uint16> idle       = {};   // its actors that aren't in actors
+    bool                pending    = true; // not sent yet
+};
+
+std::mutex                         gMutex;
+std::unordered_map<uint32, ZoneIn> gZoneIn; // by charid
 
 // The event a packet starts, if it is an event packet. A 0x00A always counts, zone 0 meaning no zone-in event.
 auto eventStart(CBasicPacket& packet) -> std::optional<EventStart>
@@ -105,53 +123,103 @@ auto actorList(const std::string& version, const uint16 zone, const uint16 event
     return out;
 }
 
-// Sends one event's actors as the replies to the client's requests would. Returns today's indexes of those sent.
-auto sendActors(const Profile& profile, CCharEntity* PChar, const EventStart& start) -> std::vector<uint16>
+// The entity types the request handler answers for (packets/c2s/0x016_charreq.cpp).
+auto actorEntity(CCharEntity* PChar, const uint16 actIndex) -> CBaseEntity*
 {
-    std::vector<uint16> sent;
+    return PChar->GetEntity(actIndex, TYPE_NPC | TYPE_SHIP);
+}
+
+// One event's actors the server can send, as today's indexes. listed is the size of the event's list.
+auto eventActors(const Profile& profile, CCharEntity* PChar, const EventStart& start, size_t& listed) -> std::vector<uint16>
+{
+    std::vector<uint16> actors;
+    listed = 0;
 
     // Only the zone's own events (they name its NPCs), not in a Mog House (the request reply has a special case
     // there), and only events the client has (the translator drops the others).
     if (start.zone == 0 || start.zone != static_cast<uint16>(PChar->getZone()) || PChar->inMogHouse() ||
         !profile.maps().hasEvent(start.zone, start.event))
     {
-        return sent;
+        return actors;
     }
 
-    const auto actors = actorList(profile.name(), start.zone, start.event);
-    for (const auto old : actors)
+    const auto list = actorList(profile.name(), start.zone, start.event);
+    listed          = list.size();
+    for (const auto old : list)
     {
         // An actor with no index today is left to the client to request, as with no list.
         const auto now = profile.maps().actIndexFromOld(start.zone, old);
-        if (!now)
+        if (now && actorEntity(PChar, *now) != nullptr)
         {
-            continue;
+            actors.push_back(*now);
         }
-
-        // The entity types the request handler answers for (packets/c2s/0x016_charreq.cpp), with its packet.
-        auto* PEntity = PChar->GetEntity(*now, TYPE_NPC | TYPE_SHIP);
-        if (PEntity == nullptr)
-        {
-            continue;
-        }
-
-        PChar->updateEntityPacket(PEntity, ENTITY_SPAWN, UPDATE_ALL_MOB);
-        sent.push_back(*now);
     }
+    return actors;
+}
 
-    if (!actors.empty())
+// Queues each actor's spawn packet, the reply its request would get.
+void send(CCharEntity* PChar, const std::vector<uint16>& actors, const uint16 zone, const uint16 event, const size_t listed)
+{
+    size_t sent = 0;
+    for (const auto actIndex : actors)
     {
-        ShowDebugFmt("compatibility: sent {} of {} actors ahead for event {} in zone {} to {}",
-                     sent.size(),
-                     actors.size(),
-                     start.event,
-                     start.zone,
-                     PChar->getName());
+        if (auto* PEntity = actorEntity(PChar, actIndex))
+        {
+            PChar->updateEntityPacket(PEntity, ENTITY_SPAWN, UPDATE_ALL_MOB);
+            ++sent;
+        }
     }
-    return sent;
+
+    ShowDebugFmt("compatibility: sent {} of {} actors ahead for event {} in zone {} to {}", sent, listed, event, zone, PChar->getName());
 }
 
 } // namespace
+
+void beforeDispatch(MapSession* PSession, CCharEntity* PChar, CBasicPacket& packet)
+{
+    if (PSession->client.profile == nullptr || PChar->loc.zone == nullptr)
+    {
+        return;
+    }
+
+    // What an event still waits for, after the actors sent ahead (the index is today's: translateC2S ran).
+    if (packet.getType() == 0x016 && PChar->isInEvent())
+    {
+        ShowDebugFmt("compatibility: {} requested actor {:#05x} during event {}", PChar->getName(), packet.ref<uint16>(0x04), PChar->currentEvent->eventId);
+        return;
+    }
+
+    if (packet.getType() != 0x00C)
+    {
+        return;
+    }
+
+    ZoneIn zoneIn;
+    {
+        std::lock_guard lock(gMutex);
+        const auto      it = gZoneIn.find(PChar->id);
+        if (it == gZoneIn.end() || !it->second.pending)
+        {
+            return;
+        }
+        it->second.pending = false;
+        zoneIn             = it->second;
+    }
+
+    send(PChar, zoneIn.actors, zoneIn.zone, zoneIn.event, zoneIn.listed);
+
+    // A zone-level event also waits for the player's own character: the client requests it first, and the reply
+    // would wait behind everything the 0x00C queues (a datagram or so every 4 s). This is that reply (the request
+    // handler's self case), after the actors so the flagged ones stay in the first datagram.
+    PChar->updateEntityPacket(PChar, ENTITY_SPAWN, UPDATE_ALL_CHAR);
+    PChar->pushPacket<CCharStatusPacket>(PChar);
+
+    // Then the idle event's actors, which the client asks for next. Last, since the hold doesn't count them.
+    if (zoneIn.idleListed > 0)
+    {
+        send(PChar, zoneIn.idle, zoneIn.zone, kIdleEvent, zoneIn.idleListed);
+    }
+}
 
 void afterDispatch(MapSession* PSession, CCharEntity* PChar, const size_t queued)
 {
@@ -174,18 +242,38 @@ void afterDispatch(MapSession* PSession, CCharEntity* PChar, const size_t queued
 
     for (const auto& start : starts)
     {
-        auto sent = sendActors(*profile, PChar, start);
-        if (start.zoneIn)
+        size_t listed = 0;
+        auto   actors = eventActors(*profile, PChar, start, listed);
+
+        if (!start.zoneIn)
         {
-            std::lock_guard lock(gMutex);
-            if (sent.empty())
+            if (listed > 0)
             {
-                gZoneInActors.erase(PChar->id);
+                send(PChar, actors, start.zone, start.event, listed);
             }
-            else
+            continue;
+        }
+
+        ZoneIn zoneIn{ .zone = start.zone, .event = start.event, .listed = listed, .actors = std::move(actors) };
+        if (!zoneIn.actors.empty())
+        {
+            for (const auto actIndex : eventActors(*profile, PChar, EventStart{ start.zone, kIdleEvent, true }, zoneIn.idleListed))
             {
-                gZoneInActors[PChar->id] = std::move(sent);
+                if (std::ranges::find(zoneIn.actors, actIndex) == zoneIn.actors.end())
+                {
+                    zoneIn.idle.push_back(actIndex);
+                }
             }
+        }
+
+        std::lock_guard lock(gMutex);
+        if (zoneIn.actors.empty())
+        {
+            gZoneIn.erase(PChar->id);
+        }
+        else
+        {
+            gZoneIn[PChar->id] = std::move(zoneIn);
         }
     }
 }
@@ -193,26 +281,26 @@ void afterDispatch(MapSession* PSession, CCharEntity* PChar, const size_t queued
 auto zoneInActorCount(const CCharEntity* PChar) -> uint16
 {
     std::lock_guard lock(gMutex);
-    const auto      it = gZoneInActors.find(PChar->id);
-    return it == gZoneInActors.end() ? 0 : static_cast<uint16>(it->second.size());
+    const auto      it = gZoneIn.find(PChar->id);
+    return it == gZoneIn.end() ? 0 : static_cast<uint16>(it->second.actors.size());
 }
 
 auto isZoneInActor(const CCharEntity* PChar, const uint16 actIndex) -> bool
 {
     std::lock_guard lock(gMutex);
-    const auto      it = gZoneInActors.find(PChar->id);
-    if (it == gZoneInActors.end())
+    const auto      it = gZoneIn.find(PChar->id);
+    if (it == gZoneIn.end())
     {
         return false;
     }
 
     // The flag only counts toward the zone-in hold, so it stops with the zone-in event.
-    if (!PChar->isInEvent())
+    if (!it->second.pending && !PChar->isInEvent())
     {
-        gZoneInActors.erase(it);
+        gZoneIn.erase(it);
         return false;
     }
-    return std::ranges::find(it->second, actIndex) != it->second.end();
+    return std::ranges::find(it->second.actors, actIndex) != it->second.actors.end();
 }
 
 } // namespace compatibility::preload

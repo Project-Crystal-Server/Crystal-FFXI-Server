@@ -205,15 +205,21 @@ XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python event_actors.py <versi
 - **Content**: `xi.compat.eventActors[<version>][zone][event]`: the actors whose block in the zone's event file
   carries the event, in file order (the order the client checks them), as the older client's own indexes. Kept:
   events of the zone's own block (zone-ins, trigger areas, battlefields) with an actor, and other events with two or
-  more. Only zones `entity_map.bin` has. For `20100904_2`: 200 zones, 4,241 events, 23,643 actors, 269 of them with
-  no index today.
+  more. The idle event 65534 only where the zone's own block carries it (42 zones). Only zones `entity_map.bin` has.
+  For `20100904_2`: 200 zones, 4,283 events, 23,732 actors, 272 of them with no index today.
 - **Server use**: `src/map/compatibility/preload.cpp`. When the server queues an event for a translated client in
-  reply to a client packet (the zone-in 0x00A, 0x032-0x034), it maps the event's actors through `entity_map.bin` and
-  sends each one's spawn packet, the reply a request would get, right away. On zone-in it also flags them (0x00E
-  offset 0x1A bit 0) and sets the 0x00A's `SendCount` to their number: the client holds a zone-in event until it has
-  that many flagged NPCs, or a ~10 s countdown ends. An event with no list, an actor with no index today and an event
-  the server starts on its own (a timer) work as before. Debug log:
-  `compatibility: sent <n> of <m> actors ahead for event <event> in zone <zone> to <name>`.
+  reply to a client packet (0x032-0x034), it maps the event's actors through `entity_map.bin` and sends each one's
+  spawn packet, the reply a request would get, right away. A zone-in event (in the 0x00A) is different: the client
+  drops NPC packets until it has set the zone up, then holds the event until it has as many flagged NPCs (0x00E
+  offset 0x1A bit 0) as the 0x00A's `SendCount`, or a ~10 s countdown ends, and meanwhile sends only the datagram
+  with its 0x00C. So the server sets `SendCount` to the number of actors, sends them just before it handles that
+  0x00C (ahead of what the 0x00C queues, so they fit in the one reply), and flags them. The player's own character
+  and the actors of the zone's idle event (65534), which the client asks for next, go right after them. An event
+  with no list, an actor with no index
+  today and an event the server starts on its own (a timer) work as before. Debug log:
+  `compatibility: sent <n> of <m> actors ahead for event <event> in zone <zone> to <name>`, and for each actor the
+  client still requests during an event, `compatibility: <name> requested actor <index> during event <event>`
+  (today's index; the player is `0x400` and up).
 - **Regenerate** when the older install or the zone list changes. A new hint in `entity_map.bin` needs no
   regeneration, since the lists hold the older client's indexes.
 

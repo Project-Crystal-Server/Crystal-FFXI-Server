@@ -10,7 +10,9 @@ An event's actors are the NPCs whose block in the zone's event file carries it, 
 checks them), as the older client's own indexes: the server maps them through entity_map.bin like a request, so a
 later hint applies without regenerating this file. Kept: events of the zone's own block (zone-ins, trigger areas,
 battlefields) with at least one actor, and other events with at least two (an NPC's own events usually list only
-that NPC, which is already loaded). Only zones entity_map.bin has are written.
+that NPC, which is already loaded). The idle event 65534 is kept only when the zone's own block carries it: the
+client then also waits for its actors at a zone-in event, so the server sends them along. Only zones entity_map.bin
+has are written.
 
     python event_actors.py <version> <entity_map.bin> <out.lua>
 
@@ -27,7 +29,9 @@ from entity_map import event_id
 from entity_map_suffix import read_map
 
 NONE = 0xFFFF
-IDLE_EVENT = 0xFFFE  # carried by many actors, not a scripted event
+IDLE_EVENT = (
+    0xFFFE  # carried by many actors; only the zone block's one is kept (see above)
+)
 ZONE_ENUM = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "..",
@@ -66,7 +70,7 @@ def blocks(raw):
         if 8 + 4 * cnt > len(blk):
             continue
         events = struct.unpack_from("<%dH" % cnt, blk, 8 + 2 * cnt)
-        out.append((uid, [e for e in events if e not in (NONE, IDLE_EVENT)]))
+        out.append((uid, [e for e in events if e != NONE]))
     return out
 
 
@@ -85,6 +89,7 @@ def event_actors(raw):
         e: a
         for e, a in sorted(actors.items())
         if len(a) >= (1 if e in zone_events else 2)
+        and (e != IDLE_EVENT or e in zone_events)
     }
 
 

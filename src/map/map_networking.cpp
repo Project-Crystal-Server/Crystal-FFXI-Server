@@ -564,6 +564,7 @@ int32 MapNetworking::parse(uint8* buff, size_t* buffsize, MapSession* PSession)
             if (translated)
             {
                 compatibility::guards::beforeDispatch(PSession, PChar, parseScratchPacket_);
+                compatibility::preload::beforeDispatch(PSession, PChar, parseScratchPacket_);
             }
             const size_t queued = PChar->getPacketList().size();
 
