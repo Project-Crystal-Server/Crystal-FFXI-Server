@@ -29,7 +29,7 @@ class CBasicPacket;
 class CCharEntity;
 struct MapSession;
 
-// Cutscene actors sent ahead for older clients.
+// Cutscenes for older clients: the actors an event uses, sent ahead, and events the client's files lack.
 //
 // Before an event starts, an older client checks that every actor the event uses is loaded and requests a missing
 // one (0x016), one at a time, retrying every few seconds. The 2010 PS2 sends nothing else while it waits, and the
@@ -44,8 +44,9 @@ struct MapSession;
 // with the 0x00A (SendCount gets their number), sent just before that 0x00C is handled (ahead of everything it
 // queues, so they fit in the one reply: 32 packets, 2,500 bytes), and flagged while the event runs. The player's
 // own character and the actors of the zone's idle event (65534), which the client waits for next, go right after
-// them, unflagged.
-namespace compatibility::preload
+// them, unflagged. What is worked out lives on the character (CCharEntity::cutscenePreload), so it goes with it at
+// zone-out and logout.
+namespace compatibility::cutscene
 {
 
 // Before a client packet from a translated client is dispatched: a 0x00C sends the pending zone-in actors.
@@ -58,7 +59,13 @@ void afterDispatch(MapSession* PSession, CCharEntity* PChar, size_t queued);
 // The number of actors sent with the character's zone-in event (0: none), for the 0x00A's SendCount.
 auto zoneInActorCount(const CCharEntity* PChar) -> uint16;
 
-// Whether an NPC (today's index) is one of the character's zone-in actors, until that event ends.
-auto isZoneInActor(const CCharEntity* PChar, uint16 actIndex) -> bool;
+// Whether an NPC (today's index) is one of the character's zone-in actors, until that event ends (then the
+// character's list is cleaned).
+auto isZoneInActor(CCharEntity* PChar, uint16 actIndex) -> bool;
 
-} // namespace compatibility::preload
+// For an event the older client's files lack (IdMaps::hasEvent): logs it as "legacy: <what> <event> in zone <zone>
+// ..." and ends the server's side of the event without its finish handler, as if it never started. The legacy
+// translators drop the event packet (s2c_1c.cpp) or the zone-in event from the 0x00A (s2c_00.cpp).
+void skipMissingEvent(MapSession* PSession, const char* what, uint16 zone, uint16 event);
+
+} // namespace compatibility::cutscene

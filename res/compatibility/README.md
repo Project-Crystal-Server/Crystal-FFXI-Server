@@ -143,7 +143,7 @@ The values of a record are lists, one per event, not values by index.
 - **Why**: before an event starts, the older client checks that every actor it uses is loaded and requests each
   missing one (0x016), one at a time, every ~4 s. The 2010 PS2 sends nothing else meanwhile, and the server only
   answers client datagrams, so the CoP intro's 22 actors took about 95 s to arrive.
-- **Server use**: `IdMaps::cutscene(zone, event)`, read by `src/map/compatibility/preload.cpp`. When the server queues
+- **Server use**: `IdMaps::cutscene(zone, event)`, read by `src/map/compatibility/cutscene.cpp`. When the server queues
   an event for a translated client in reply to a client packet (0x032-0x034), it maps the event's actors through
   `entity_map.bin` and sends each one's spawn packet, the reply a request would get, right away. A zone-in event (in
   the 0x00A) is different: the client drops NPC packets until it has set the zone up, then holds the event until it

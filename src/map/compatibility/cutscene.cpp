@@ -19,7 +19,7 @@
 ===========================================================================
 */
 
-#include "preload.h"
+#include "cutscene.h"
 
 #include "id_maps.h"
 #include "profile.h"
@@ -32,12 +32,10 @@
 #include "packets/char_status.h"
 
 #include <algorithm>
-#include <mutex>
 #include <optional>
-#include <unordered_map>
 #include <vector>
 
-namespace compatibility::preload
+namespace compatibility::cutscene
 {
 
 namespace
@@ -54,22 +52,6 @@ struct EventStart
 // The zone's idle event. The zone's own block carries it in some zones, and then the client also waits for its
 // actors at a zone-in event.
 constexpr uint16 kIdleEvent = 0xFFFE;
-
-// The actors of a character's zone-in event: worked out with the 0x00A (its SendCount needs their number), sent
-// with the client's 0x00C, and flagged while the event runs. The idle event's actors go along, unflagged.
-struct ZoneIn
-{
-    uint16              zone       = 0;
-    uint16              event      = 0;
-    size_t              listed     = 0;    // in the list, including actors the server has no entity for
-    std::vector<uint16> actors     = {};   // today's indexes
-    size_t              idleListed = 0;    // the same for the idle event
-    std::vector<uint16> idle       = {};   // its actors that aren't in actors
-    bool                pending    = true; // not sent yet
-};
-
-std::mutex                         gMutex;
-std::unordered_map<uint32, ZoneIn> gZoneIn; // by charid
 
 // The event a packet starts, if it is an event packet. A 0x00A always counts, zone 0 meaning no zone-in event.
 auto eventStart(CBasicPacket& packet) -> std::optional<EventStart>
@@ -123,7 +105,7 @@ auto eventActors(const Profile& profile, CCharEntity* PChar, const EventStart& s
 }
 
 // Queues each actor's spawn packet, the reply its request would get.
-void send(CCharEntity* PChar, const std::vector<uint16>& actors, const uint16 zone, const uint16 event, const size_t listed)
+void queueEntitiesForCutscene(CCharEntity* PChar, const std::vector<uint16>& actors, const uint16 zone, const uint16 event, const size_t listed)
 {
     size_t sent = 0;
     for (const auto actIndex : actors)
@@ -159,19 +141,14 @@ void beforeDispatch(MapSession* PSession, CCharEntity* PChar, CBasicPacket& pack
         return;
     }
 
-    ZoneIn zoneIn;
+    auto& preload = PChar->cutscenePreload;
+    if (!preload.pending)
     {
-        std::lock_guard lock(gMutex);
-        const auto      it = gZoneIn.find(PChar->id);
-        if (it == gZoneIn.end() || !it->second.pending)
-        {
-            return;
-        }
-        it->second.pending = false;
-        zoneIn             = it->second;
+        return;
     }
+    preload.pending = false;
 
-    send(PChar, zoneIn.actors, zoneIn.zone, zoneIn.event, zoneIn.listed);
+    queueEntitiesForCutscene(PChar, preload.actors, preload.zone, preload.event, preload.listed);
 
     // A zone-level event also waits for the player's own character: the client requests it first, and the reply
     // would wait behind everything the 0x00C queues (a datagram or so every 4 s). This is that reply (the request
@@ -180,9 +157,9 @@ void beforeDispatch(MapSession* PSession, CCharEntity* PChar, CBasicPacket& pack
     PChar->pushPacket<CCharStatusPacket>(PChar);
 
     // Then the idle event's actors, which the client asks for next. Last, since the hold doesn't count them.
-    if (zoneIn.idleListed > 0)
+    if (preload.idleListed > 0)
     {
-        send(PChar, zoneIn.idle, zoneIn.zone, kIdleEvent, zoneIn.idleListed);
+        queueEntitiesForCutscene(PChar, preload.idle, preload.zone, kIdleEvent, preload.idleListed);
     }
 }
 
@@ -194,7 +171,7 @@ void afterDispatch(MapSession* PSession, CCharEntity* PChar, const size_t queued
         return;
     }
 
-    // Read the starts first: sending actors appends to the list.
+    // Read the starts first: queueing entities appends to the list.
     std::vector<EventStart> starts;
     const auto&             list = PChar->getPacketList();
     for (size_t i = std::min(queued, list.size()); i < list.size(); ++i)
@@ -214,58 +191,65 @@ void afterDispatch(MapSession* PSession, CCharEntity* PChar, const size_t queued
         {
             if (listed > 0)
             {
-                send(PChar, actors, start.zone, start.event, listed);
+                queueEntitiesForCutscene(PChar, actors, start.zone, start.event, listed);
             }
             continue;
         }
 
-        ZoneIn zoneIn{ .zone = start.zone, .event = start.event, .listed = listed, .actors = std::move(actors) };
-        if (!zoneIn.actors.empty())
+        // A new 0x00A (a repeated one too) replaces what an earlier one worked out.
+        auto& preload = PChar->cutscenePreload;
+        preload.clean();
+        if (actors.empty())
         {
-            for (const auto actIndex : eventActors(*profile, PChar, EventStart{ start.zone, kIdleEvent, true }, zoneIn.idleListed))
-            {
-                if (std::ranges::find(zoneIn.actors, actIndex) == zoneIn.actors.end())
-                {
-                    zoneIn.idle.push_back(actIndex);
-                }
-            }
+            continue;
         }
 
-        std::lock_guard lock(gMutex);
-        if (zoneIn.actors.empty())
+        preload.zone    = start.zone;
+        preload.event   = start.event;
+        preload.listed  = listed;
+        preload.actors  = std::move(actors);
+        preload.pending = true;
+        for (const auto actIndex : eventActors(*profile, PChar, EventStart{ start.zone, kIdleEvent, true }, preload.idleListed))
         {
-            gZoneIn.erase(PChar->id);
+            if (std::ranges::find(preload.actors, actIndex) == preload.actors.end())
+            {
+                preload.idle.push_back(actIndex);
+            }
         }
-        else
-        {
-            gZoneIn[PChar->id] = std::move(zoneIn);
-        }
+    }
+}
+
+// The player misses a cutscene and whatever its finish handler would give, so this is a warning.
+void skipMissingEvent(MapSession* PSession, const char* what, const uint16 zone, const uint16 event)
+{
+    auto* PChar = PSession->PChar.get();
+    ShowWarningFmt("legacy: {} {} in zone {} is not in the legacy data; skipped for {}", what, event, zone, PChar ? PChar->getName() : "?");
+    if (PChar && PChar->currentEvent && PChar->currentEvent->eventId == event)
+    {
+        PChar->endCurrentEvent();
     }
 }
 
 auto zoneInActorCount(const CCharEntity* PChar) -> uint16
 {
-    std::lock_guard lock(gMutex);
-    const auto      it = gZoneIn.find(PChar->id);
-    return it == gZoneIn.end() ? 0 : static_cast<uint16>(it->second.actors.size());
+    return static_cast<uint16>(PChar->cutscenePreload.actors.size());
 }
 
-auto isZoneInActor(const CCharEntity* PChar, const uint16 actIndex) -> bool
+auto isZoneInActor(CCharEntity* PChar, const uint16 actIndex) -> bool
 {
-    std::lock_guard lock(gMutex);
-    const auto      it = gZoneIn.find(PChar->id);
-    if (it == gZoneIn.end())
+    auto& preload = PChar->cutscenePreload;
+    if (preload.actors.empty())
     {
         return false;
     }
 
     // The flag only counts toward the zone-in hold, so it stops with the zone-in event.
-    if (!it->second.pending && !PChar->isInEvent())
+    if (!preload.pending && !PChar->isInEvent())
     {
-        gZoneIn.erase(it);
+        preload.clean();
         return false;
     }
-    return std::ranges::find(it->second.actors, actIndex) != it->second.actors.end();
+    return std::ranges::find(preload.actors, actIndex) != preload.actors.end();
 }
 
-} // namespace compatibility::preload
+} // namespace compatibility::cutscene

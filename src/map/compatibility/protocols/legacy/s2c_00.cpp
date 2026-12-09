@@ -22,7 +22,7 @@
 #include "groups.h"
 #include "ids.h"
 
-#include "compatibility/preload.h"
+#include "compatibility/cutscene.h"
 #include "entities/char_entity.h"
 #include "map_session.h"
 
@@ -83,7 +83,7 @@ void dropMissingZoneInEvent(MapSession* PSession, CBasicPacket& packet)
     }
 
     // Ending the server's event also resets the player's animation (none, dead or mounted).
-    skipMissingEvent(PSession, "zone-in event", zone, event);
+    cutscene::skipMissingEvent(PSession, "zone-in event", zone, event);
 
     const auto* PChar        = PSession->PChar.get();
     packet.ref<uint16>(0x62) = 0;
@@ -101,7 +101,7 @@ auto login(MapSession* PSession, CBasicPacket& packet) -> Result
     // has them all, instead of waiting out its countdown for the one flagged NPC the server's SendCount asks for.
     if (packet.ref<uint16>(0x62) != 0 && PSession->PChar)
     {
-        if (const auto count = preload::zoneInActorCount(PSession->PChar.get()))
+        if (const auto count = cutscene::zoneInActorCount(PSession->PChar.get()))
         {
             packet.ref<uint16>(0xAC) = count;
         }
@@ -188,10 +188,10 @@ auto charNpc(MapSession* PSession, CBasicPacket& packet) -> Result
         return Result::Drop;
     }
 
-    // An actor sent ahead with the zone-in event counts toward the client's zone-in hold (compatibility/preload.h):
+    // An actor sent ahead with the zone-in event counts toward the client's zone-in hold (compatibility/cutscene.h):
     // bit 0 of 0x1A, below the target index. This runs before the entity remap, so actIndex is still today's.
     auto result = Result::Pass;
-    if (PSession->PChar && preload::isZoneInActor(PSession->PChar.get(), actIndex))
+    if (PSession->PChar && cutscene::isZoneInActor(PSession->PChar.get(), actIndex))
     {
         packet.ref<uint8>(0x1A) |= 1;
         result = Result::Rewritten;

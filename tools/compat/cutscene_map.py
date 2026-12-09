@@ -3,7 +3,7 @@
 Before an event starts, the older client checks that every actor the event uses is loaded and asks the server for
 each missing one (0x016), one at a time, retrying every few seconds. The 2010 PS2 sends nothing else meanwhile, and
 the server only answers client datagrams, so a cutscene with 20 actors takes over a minute to start. With these
-lists the server sends the actors as soon as it starts the event (src/map/compatibility/preload.cpp); an event with
+lists the server sends the actors as soon as it starts the event (src/map/compatibility/cutscene.cpp); an event with
 no list works as before.
 
 An event's actors are the NPCs whose block in the zone's event file carries it, in file order (the order the client

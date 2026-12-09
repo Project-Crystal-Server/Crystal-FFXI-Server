@@ -47,10 +47,6 @@ inline void registerGroups(compatibility::Protocol& p)
     registerC2S(p);
 }
 
-// For an event the legacy client's files lack (s2c_1c.cpp): logs it as "legacy: <what> <event> in zone <zone> ..."
-// and ends the server's side of the event without its finish handler, as if it never started.
-void skipMissingEvent(MapSession* PSession, const char* what, uint16 zone, uint16 event);
-
 // The server keeps TP as 0-3000. Legacy clients store it as a percent (0-300).
 // Any TP above 0 is sent as at least 1.
 inline auto tpPercent(const uint32 tp) -> uint32

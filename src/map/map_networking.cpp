@@ -27,8 +27,8 @@
 
 #include "entities/char_entity.h"
 
+#include "compatibility/cutscene.h"
 #include "compatibility/guards.h"
-#include "compatibility/preload.h"
 #include "compatibility/profile.h"
 #include "packets/basic.h"
 #include "packets/s2c/0x00b_logout.h"
@@ -564,7 +564,7 @@ int32 MapNetworking::parse(uint8* buff, size_t* buffsize, MapSession* PSession)
             if (translated)
             {
                 compatibility::guards::beforeDispatch(PSession, PChar, parseScratchPacket_);
-                compatibility::preload::beforeDispatch(PSession, PChar, parseScratchPacket_);
+                compatibility::cutscene::beforeDispatch(PSession, PChar, parseScratchPacket_);
             }
             const size_t queued = PChar->getPacketList().size();
 
@@ -577,7 +577,7 @@ int32 MapNetworking::parse(uint8* buff, size_t* buffsize, MapSession* PSession)
             if (translated)
             {
                 compatibility::guards::afterDispatch(PSession, PChar, parseScratchPacket_, queued, dropped);
-                compatibility::preload::afterDispatch(PSession, PChar, queued);
+                compatibility::cutscene::afterDispatch(PSession, PChar, queued);
             }
         }
     }

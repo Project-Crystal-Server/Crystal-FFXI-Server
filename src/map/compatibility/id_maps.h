@@ -40,7 +40,7 @@
 //     entity_map.bin    "PS2ENT01"  static entity index, today -> old (and back)
 //     items.bin         "PS2ITM01"  bitset of the item ids the old install has
 //     events.bin        "PS2EVT01"  event numbers each zone's old event files carry
-//     cutscene_map.bin  "PS2CUT01"  old event -> the actors it uses, as old indexes (compatibility/preload.h)
+//     cutscene_map.bin  "PS2CUT01"  old event -> the actors it uses, as old indexes (compatibility/cutscene.h)
 //
 // A missing file turns its remapping off (ids pass unchanged, nothing is filtered) with a warning.
 // cutscene_map.bin is optional (only clients that request cutscene actors one by one need it): without it, no
