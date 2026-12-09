@@ -66,13 +66,8 @@ auto clampChocoboIndex(const uint8 flags) -> uint8
     return flags;
 }
 
-// A zone-in event goes out in the 0x00A, not as a 0x032, so eventGuard (s2c_1c.cpp) never sees it. Legacy clients
-// start it when EventNum is not 0 and hold back the zone fade-in until it runs, so an event their files lack leaves
-// the screen black (RoV 2-1's event 51 in Lower Delkfutt's Tower). Such an event is dropped and the packet made to
-// read as one with no zone-in event, which takes three fields:
-//   EventNum      0x62: the trigger. EventPara 0x64, EventMode 0x66 and EventNo 0x40 are only read with it.
-//   SendCount     0xAC: on zone-in, legacy clients wait for that many flagged NPCs; the server sends 1 with an event.
-//   server_status 0x1F: the player's own status, sent as Event with an event.
+// A zone-in event the client's files lack leaves the screen black, so it is removed from the 0x00A:
+// EventNum (0x62) and SendCount (0xAC) cleared, server_status (0x1F) set back to the player's animation.
 void dropMissingZoneInEvent(MapSession* PSession, CBasicPacket& packet)
 {
     const auto zone  = packet.ref<uint16>(0x62);

@@ -130,41 +130,16 @@ This one is a set, not a map. The record values are event numbers.
 
 ### `cutscene_map.bin`: actors each 2010 event uses
 
-The values of a record are lists, one per event, not values by index.
-
 - **Record**: zone, then `n` values holding the zone's events back to back, sorted by event: `u16 event`,
   `u16 count`, `u16 actors[count]`.
-- **Content**: for each event, the actors whose block in the zone's 2010 event file (`5820 + zone`) carries it, in file
-  order (the order the client checks them), as the 2010 client's own indexes. Kept: events of the zone's own block
-  (zone-ins, trigger areas, battlefields) with an actor, and other events with two or more (an NPC's own events usually
-  list only that NPC, which is already loaded). The idle event 65534 only where the zone's own block carries it (42
-  zones). Only zones `entity_map.bin` has. For `20100904_2`: 200 zones, 4,283 events, 23,732 actors, 272 of them with
-  no index today.
-- **Why**: before an event starts, the older client checks that every actor it uses is loaded and requests each
-  missing one (0x016), one at a time, every ~4 s. The 2010 PS2 sends nothing else meanwhile, and the server only
-  answers client datagrams, so the CoP intro's 22 actors took about 95 s to arrive.
-- **Server use**: `IdMaps::cutscene(zone, event)`, read by `src/map/compatibility/cutscene.cpp`. When the server queues
-  an event for a translated client in reply to a client packet (0x032-0x034), it maps the event's actors through
-  `entity_map.bin` and sends each one's spawn packet, the reply a request would get, right away. A zone-in event (in
-  the 0x00A) is different: the client drops NPC packets until it has set the zone up, then holds the event until it
-  has as many flagged NPCs (0x00E offset 0x1A bit 0) as the 0x00A's `SendCount`, or a ~10 s countdown ends, and
-  meanwhile sends only the datagram with its 0x00C. So the server sets `SendCount` to the number of actors, sends them
-  just before it handles that 0x00C (ahead of what the 0x00C queues, so they fit in the one reply), and flags them.
-  The player's own character and the actors of the zone's idle event (65534), which the client asks for next, go right
-  after them. An event with no list, an actor with no index today and an event the server starts on its own (a timer)
-  work as before. Debug log: `compatibility: sent <n> of <m> actors ahead for event <event> in zone <zone> to <name>`,
-  and for each actor the client still requests during an event,
-  `compatibility: <name> requested actor <index> during event <event>` (today's index; the player is `0x400` and up).
-- **Optional**: only clients that request cutscene actors one by one need it; the shipped files have it for
-  `20100904_2` only. Without it no actors are sent ahead.
-- **Regenerate** when the older install or the zone list changes. A new hint in `entity_map.bin` needs no
-  regeneration, since the lists hold the older client's indexes.
-- **Generator**: `tools/compat/cutscene_map.py`. `build_maps.sh` runs it last; to run it alone:
-
-```
-cd tools/compat
-XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python cutscene_map.py ../../res/compatibility/<version>/entity_map.bin ../../res/compatibility/<version>/cutscene_map.bin
-```
+- **Actors**: the 2010 indexes of the actors whose block in the zone's event file carries the event, in file order
+  (the order the client checks them). Kept: zone-level events (zone-ins, trigger areas, battlefields) with an actor,
+  and other events with two or more. Since these are 2010 indexes, a new `entity_map.bin` hint needs no regeneration.
+- **Server use**: `IdMaps::cutscene(zone, event)`, read by `src/map/compatibility/cutscene.cpp`, which sends an
+  event's actors as soon as it starts instead of waiting for the client to request each one (0x016, one every ~4 s).
+  Optional: without the file no actors are sent ahead.
+- **Coverage**: 200 zones, 4,283 events, 23,732 actors (272 with no index today).
+- **Generator**: `tools/compat/cutscene_map.py`, run by `build_maps.sh`.
 
 ### `items.bin`: item ids the 2010 install has
 
