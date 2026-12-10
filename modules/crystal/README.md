@@ -17,8 +17,14 @@ option begins the mission as event 39 does. This applies to every player: on tod
 begins the mission too.
 
 `lua/shami_legacy_seals.lua`: Shami's seal trade (Port Jeuno event 321), for clients before `20110510_0`.
-  The 2010 event takes one seal type (0 Beastmen's, 1 Kindred's) and the new balance, so a legacy trade must
-  hold one of those two seals only. Crests and mixed trades are handed back.
+The 2010 event takes one seal type (0 Beastmen's, 1 Kindred's) and the new balance, so a legacy trade must
+hold one of those two seals only. Crests and mixed trades are handed back.
+
+`lua/zones/southern_san_doria/npcs/fame_check.lua` & `lua/zones/lower_jeuno/npcs/fame_check.lua`: Namonutice
+(Southern San d'Oria event 31) and Mendi (Lower Jeuno event 82), for clients up to `20100904_2`. For some
+reason these specific NPCs take the player's fame value directly and deduce the fame rank, with the levels
+being hardcoded in the client. If the client is after this change then it falls back to the Phoenix default.
+The thresholds changed in the February 18, 2014 version update ([wiki.ffo.jp](https://wiki.ffo.jp/html/2683.html)).
 
 ## Turning off what the 2010 PS2 client lacks
 
