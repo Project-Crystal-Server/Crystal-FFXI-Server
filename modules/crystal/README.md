@@ -10,10 +10,13 @@ file and adds `crystal/cpp`. A new file in `phoenix/cpp` has to be added to that
 
 ## Legacy client events
 
-`lua/` sends older events the params they were written for, picked with `player:isClientVersionAfter()`
-and the other client version checks. Today's clients are after every version, so they're left alone:
+`lua/cop_rites_of_life.lua`: Changes how The Rites of Life begins. The 2010 PS2 client always ends the CoP 
+intro (Lower Delkfutt's Tower event 22) with option 0, which the core script reads as "skipped the rest" and never 
+begins the mission. With the override, option 1 still plays the rest of the intro (events 36-39), and any other 
+option begins the mission as event 39 does. This applies to every player: on today's client, skipping the intro 
+begins the mission too.
 
-- `lua/shami_legacy_seals.lua`: Shami's seal trade (Port Jeuno event 321), for clients before `20110510_0`.
+`lua/shami_legacy_seals.lua`: Shami's seal trade (Port Jeuno event 321), for clients before `20110510_0`.
   The 2010 event takes one seal type (0 Beastmen's, 1 Kindred's) and the new balance, so a legacy trade must
   hold one of those two seals only. Crests and mixed trades are handed back.
 
