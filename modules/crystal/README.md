@@ -93,6 +93,13 @@ travel (the captain travels free). Anyone else is turned away with "You cannot u
 Empire's authorization", since the 2010 event can't confirm a charge of 200 Imperial Standing. Assault orders
 (events 120-125) are unchanged. Text in this part of zone 50 is still off because of the dialog map.
 
+`lua/limit_break_8_to_10_guard.lua`: Limit Break 8 to 10 at the Nomad Moogle (Ru'Lude Gardens), for clients up to
+`20100904_2`. That client has Limit Break 6 and 7 only: its event 10045 falls through to the merit-points talk for any
+later quest and ends with option 0, and the events LB8-LB10 play next aren't in its zone data. Some core handlers act
+on option 0 (LB09_2 completes the quest), so a 2010 player who got that far on another client could finish it just by
+talking. With the override, in Ru'Lude Gardens those quests' Nomad Moogle trigger plays the merit-points talk, their
+trades take nothing, and their update and finish handlers do nothing. 2010 players stop at level 85.
+
 ## Turning off what the 2010 PS2 client lacks
 
 Turns off the NPCs, mobs and items the 2010 PS2 client (patch `20100904_2`) has no entry for, so a server
