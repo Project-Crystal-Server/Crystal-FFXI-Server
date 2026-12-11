@@ -26,6 +26,17 @@ reason these specific NPCs take the player's fame value directly and deduce the 
 being hardcoded in the client. If the client is after this change then it falls back to the Phoenix default.
 The thresholds changed in the February 18, 2014 version update ([wiki.ffo.jp](https://wiki.ffo.jp/html/2683.html)).
 
+`lua/guild_master_revoke.lua`: What the nine crafting guild masters send for revoking craftsman status. The
+legacy events play the revoke dialog whenever param 8 is not 0 and list every guild whose bit is set (bit 0 Carpenters'
+... bit 7 Culinarians'). The core sends today's param 8, a mask of the crafts that can *not* be renounced, which is
+never 0. So every guild member got the revoke dialog on every second talk, listing guilds they aren't a craftsman at.
+With the override, a guild master sends the list only to a player at the `CRAFT_COMMON_CAP` rank in their guild and
+at least one other, still on every second talk, because the revoke dialog ends the event. Confirming (option 999)
+lowers each of those other crafts one rank and caps its skill at `CRAFT_COMMON_CAP`, with the legacy "has been
+revoked" message (today's line id for each zone is in the override's table). At 600, the 75-era value, that is the
+legacy rule: craftsman down to journeyman. This applies to every player: today's client reads these params differently,
+so its renounce menu doesn't work with this override.
+
 ## Turning off what the 2010 PS2 client lacks
 
 Turns off the NPCs, mobs and items the 2010 PS2 client (patch `20100904_2`) has no entry for, so a server
