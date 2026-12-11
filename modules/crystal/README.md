@@ -100,6 +100,13 @@ on option 0 (LB09_2 completes the quest), so a 2010 player who got that far on a
 talking. With the override, in Ru'Lude Gardens those quests' Nomad Moogle trigger plays the merit-points talk, their
 trades take nothing, and their update and finish handlers do nothing. 2010 players stop at level 85.
 
+`lua/wotg_19_betrayal_at_beaucedine.lua`: Betrayal at Beaucedine's last scene (Beaucedine Glacier [S] event 16), for
+clients up to `20100904_2`. Today event 16 stops early when p0 = 0 and zone-in event 30 plays the rest; the core
+completes the mission when 30 ends. The 2010 event 16 plays the whole scene and the client has no event 30, so the
+server released it on every zone-in and the mission never completed. Both clients read p0 as the player's race for
+their reactions. With the override, event 16 gets the race and completes the mission, and a player already waiting
+for event 30 plays event 16 again at the Regal Pawprints.
+
 ## Turning off what the 2010 PS2 client lacks
 
 Turns off the NPCs, mobs and items the 2010 PS2 client (patch `20100904_2`) has no entry for, so a server
