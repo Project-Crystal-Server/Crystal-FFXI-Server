@@ -37,6 +37,12 @@ revoked" message (today's line id for each zone is in the override's table). At 
 legacy rule: craftsman down to journeyman. This applies to every player: today's client reads these params differently,
 so its renounce menu doesn't work with this override.
 
+`lua/zones/meriphataud_mountains/npcs/the_holy_crest.lua`: The Holy Crest's Wyvern Egg trade at the Meriphataud
+Mountains ??? (qm1), for clients up to `20100904_2`. Their ??? has no event 56, which the core plays before event 33
+and advances the quest on, so the trade did nothing. The override goes straight to event 33 and advances the quest
+when it ends. Examining the ??? gives "The air here is warmer than the surrounding area..." instead of "You find
+nothing."
+
 ## Turning off what the 2010 PS2 client lacks
 
 Turns off the NPCs, mobs and items the 2010 PS2 client (patch `20100904_2`) has no entry for, so a server

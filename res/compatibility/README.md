@@ -97,11 +97,7 @@ the values mean.
   required actor.
 - **Hints pass**: `tools/compat/entity_map_hints.py` adds pairs that were checked by hand, listed per client version in
   its `HINTS` table. They cover unnamed actors whose events were reworked after the older client shipped, so neither
-  the event alignment nor the suffix pass can find them. For `20100904_2`: zone 184 (Lower Delkfutt's Tower) maps
-  today's `0x12F` → `0x118` and `0x136` → `0x11F`. The 2010 CoP intro (event 22) needs both, and today that event is
-  split into 22 and 36-39, played by the same cast at +0x17. A hint fills a slot only if today's index is unmapped
-  and no other index maps to that 2010 index. Otherwise it is skipped and the build output says why, so a stale hint
-  shows up after the alignment improves. The shipped `20100904_2` file already has its hints.
+  the event alignment nor the suffix pass can find them. 
   - **Adding one**: append `(zone, today's index, older index, why)` to the version's list, once you have checked that
     both are the same actor (the event that needs it, its place in the cast, its neighbours' mapping). A wrong pair
     shows today's NPC to the older client, and the Crystal module's NPC lists follow this map.
