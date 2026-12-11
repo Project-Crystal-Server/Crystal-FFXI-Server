@@ -17,8 +17,31 @@ option begins the mission as event 39 does. This applies to every player: on tod
 begins the mission too.
 
 `lua/shami_legacy_seals.lua`: Shami's seal trade (Port Jeuno event 321), for clients before `20110510_0`.
-  The 2010 event takes one seal type (0 Beastmen's, 1 Kindred's) and the new balance, so a legacy trade must
-  hold one of those two seals only. Crests and mixed trades are handed back.
+The 2010 event takes one seal type (0 Beastmen's, 1 Kindred's) and the new balance, so a legacy trade must
+hold one of those two seals only. Crests and mixed trades are handed back.
+
+`lua/zones/southern_san_doria/npcs/fame_check.lua` & `lua/zones/lower_jeuno/npcs/fame_check.lua`: Namonutice
+(Southern San d'Oria event 31) and Mendi (Lower Jeuno event 82), for clients up to `20100904_2`. For some
+reason these specific NPCs take the player's fame value directly and deduce the fame rank, with the levels
+being hardcoded in the client. If the client is after this change then it falls back to the Phoenix default.
+The thresholds changed in the February 18, 2014 version update ([wiki.ffo.jp](https://wiki.ffo.jp/html/2683.html)).
+
+`lua/guild_master_revoke.lua`: What the nine crafting guild masters send for revoking craftsman status. The
+legacy events play the revoke dialog whenever param 8 is not 0 and list every guild whose bit is set (bit 0 Carpenters'
+... bit 7 Culinarians'). The core sends today's param 8, a mask of the crafts that can *not* be renounced, which is
+never 0. So every guild member got the revoke dialog on every second talk, listing guilds they aren't a craftsman at.
+With the override, a guild master sends the list only to a player at the `CRAFT_COMMON_CAP` rank in their guild and
+at least one other, still on every second talk, because the revoke dialog ends the event. Confirming (option 999)
+lowers each of those other crafts one rank and caps its skill at `CRAFT_COMMON_CAP`, with the legacy "has been
+revoked" message (today's line id for each zone is in the override's table). At 600, the 75-era value, that is the
+legacy rule: craftsman down to journeyman. This applies to every player: today's client reads these params differently,
+so its renounce menu doesn't work with this override.
+
+`lua/zones/meriphataud_mountains/npcs/the_holy_crest.lua`: The Holy Crest's Wyvern Egg trade at the Meriphataud
+Mountains ??? (qm1), for clients up to `20100904_2`. Their ??? has no event 56, which the core plays before event 33
+and advances the quest on, so the trade did nothing. The override goes straight to event 33 and advances the quest
+when it ends. Examining the ??? gives "The air here is warmer than the surrounding area..." instead of "You find
+nothing."
 
 ## Turning off what the 2010 PS2 client lacks
 

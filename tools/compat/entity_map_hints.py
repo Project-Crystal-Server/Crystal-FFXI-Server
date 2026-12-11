@@ -33,6 +33,9 @@ HINTS = {
         # and these two unnamed actors pair on their events, which changed when event 22 was split into 22 and 36-39.
         (184, 0x12F, 0x118, "CoP: The Rites of Life intro actor; event 22 in 2010, events 36/38/39 today"),
         (184, 0x136, 0x11F, "CoP: The Rites of Life intro actor; event 22 in 2010, event 39 today"),
+        # South Gustaberg: the 2010 "???" carries the idle event, so the 2010 client waits for it before every event in
+        # the zone. Today it moved to the end of the list with events 0, 1 and 906; both carry the same work table.
+        (107, 0x2EB, 0x262, "??? that every 2010 event waits for; idle event in 2010, events 0/1/906 today"),
     ],
 }
 
