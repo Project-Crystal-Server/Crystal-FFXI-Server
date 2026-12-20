@@ -102,7 +102,8 @@ auto signedArea(const Vector3& a, const Vector3& b, const Vector3& c) -> float
 
 } // namespace
 
-RoamRegion::RoamRegion(const Ring& outer, const std::vector<Ring>& holes)
+RoamRegion::RoamRegion(const Ring& outer, const std::vector<Ring>& holes, const Maybe<YRange> yRange)
+: yRange_(yRange)
 {
     // earcut takes the outer ring first, then the holes
     std::vector<Ring> rings;
@@ -171,6 +172,16 @@ auto RoamRegion::contains(const float x, const float z) const -> bool
                                });
 }
 
+auto RoamRegion::contains(const position_t& position) const -> bool
+{
+    return clampHeight(position.y) == position.y && contains(position.x, position.z);
+}
+
+auto RoamRegion::clampHeight(const float y) const -> float
+{
+    return yRange_ ? std::clamp(y, yRange_->min, yRange_->max) : y;
+}
+
 auto RoamRegion::hasWalkableSurface(const NavMesh& navMesh) const -> bool
 {
     return randomPoint(&navMesh, kValidationSamples).has_value();
@@ -180,10 +191,17 @@ auto RoamRegion::closestPoint(const position_t& position) const -> position_t
 {
     TracyZoneScoped;
 
-    // already inside, so the position is its own answer
-    if (triangles_.empty() || contains(position.x, position.z))
+    if (triangles_.empty())
     {
         return position;
+    }
+
+    // inside the footprint: the position is its own answer, moved onto the region's floor when it is above or below it
+    if (contains(position.x, position.z))
+    {
+        auto closest = position;
+        closest.y    = clampHeight(position.y);
+        return closest;
     }
 
     // this scans the edges the triangulation added too, which is harmless: from outside, a boundary edge is always hit before any of them
@@ -208,6 +226,8 @@ auto RoamRegion::closestPoint(const position_t& position) const -> position_t
         consider(triangle.c, triangle.a);
     }
 
+    closest.y = clampHeight(closest.y);
+
     return closest;
 }
 
@@ -215,7 +235,11 @@ auto RoamRegion::distanceOutside(const position_t& position) const -> float
 {
     const auto closest = closestPoint(position);
 
-    return std::hypot(closest.x - position.x, closest.z - position.z);
+    // the edge's y is the authored ground, not a limit, so height only counts against a region with a y range
+    const auto horizontal = std::hypot(closest.x - position.x, closest.z - position.z);
+    const auto vertical   = clampHeight(position.y) - position.y;
+
+    return std::hypot(horizontal, vertical);
 }
 
 auto RoamRegion::clampToRegion(const position_t& from, const Vector3& direction, const float distance) const -> float
@@ -307,8 +331,8 @@ auto RoamRegion::acceptPoint(const position_t& point, const NavMesh* navMesh) co
         return std::nullopt;
     }
 
-    // it landed too far from where we asked, or the snap carried it out of the region
-    if (std::abs(snapped->x - point.x) > kSnapTolerance || std::abs(snapped->z - point.z) > kSnapTolerance || !contains(snapped->x, snapped->z))
+    // it landed too far from where we asked, or the snap carried it out of the region (onto another floor, for one with a y range)
+    if (std::abs(snapped->x - point.x) > kSnapTolerance || std::abs(snapped->z - point.z) > kSnapTolerance || !contains(*snapped))
     {
         return std::nullopt;
     }
@@ -373,8 +397,8 @@ auto RoamRegion::randomPointAt(const position_t& from, float distance, const Nav
             continue;
         }
 
-        // sliding along the surface can end outside even when the target was inside
-        if (!contains(reached.x, reached.z))
+        // sliding along the surface can end outside even when the target was inside, or down a stair onto another floor
+        if (!contains(reached))
         {
             continue;
         }

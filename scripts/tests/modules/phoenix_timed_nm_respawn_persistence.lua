@@ -126,6 +126,11 @@ describe('Module: timed NM persistence - Fraelissa and Fradubio', function()
             return self.spawned
         end
 
+        -- every despawn here follows a kill, and only a killed placeholder rolls
+        function methods:getHP()
+            return 0
+        end
+
         function methods:getSpawnSlotMobs()
             return {}
         end

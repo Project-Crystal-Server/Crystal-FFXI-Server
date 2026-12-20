@@ -740,7 +740,13 @@ void LoadRoamRegions(CZone* PZone)
             holes.push_back(std::move(hole));
         }
 
-        const auto* added = PZone->addRoamRegion(region.Name, RoamRegion(outer, holes));
+        Maybe<RoamRegion::YRange> yRange;
+        if (region.YRange)
+        {
+            yRange = RoamRegion::YRange{ .min = (*region.YRange)[0], .max = (*region.YRange)[1] };
+        }
+
+        const auto* added = PZone->addRoamRegion(region.Name, RoamRegion(outer, holes, yRange));
 
         if (!added->hasWalkableSurface(*PZone->navMesh()))
         {
