@@ -107,6 +107,12 @@ server released it on every zone-in and the mission never completed. Both client
 their reactions. With the override, event 16 gets the race and completes the mission, and a player already waiting
 for event 30 plays event 16 again at the Regal Pawprints.
 
+`lua/festive_moogle.lua`: The Festive Moogles' gift menu (Port Bastok event 380, Port San d'Oria event 773, Windurst
+Walls event 503), for clients up to `20100904_2`. "Never mind" ends today's events with 0x40000000 but the 2010 ones
+with option 0, which the core takes for a gift. The client also has no data for the Destrier Beret and the Chocobo
+Shirt. With the override, those clients are offered only the gifts they have, and an option that isn't one of the
+lines offered gives nothing. A gift left out stays owed to the player.
+
 ## Turning off what the 2010 PS2 client lacks
 
 Turns off the NPCs, mobs and items the 2010 PS2 client (patch `20100904_2`) has no entry for, so a server
