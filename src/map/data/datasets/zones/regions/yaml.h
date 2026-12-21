@@ -38,8 +38,9 @@ using Ring = std::vector<std::vector<float>>;
 
 struct Region
 {
-    Ring                             poly;
-    std::optional<std::vector<Ring>> holes;
+    Ring                              poly;
+    std::optional<std::vector<Ring>>  holes;
+    std::optional<std::vector<float>> y_range;
 };
 
 struct Document
@@ -56,6 +57,7 @@ struct glz::json_schema<xi::data::datasets::zones::regions::wire::Region>
 {
     glz::schema poly{ .description = "Outer ring, as x, y, z corners in order. Closes implicitly. Y is the ground under that corner." };
     glz::schema holes{ .description = "Rings cut out of the outer one, each in the same form. Omitted means a solid region." };
+    glz::schema y_range{ .description = "Lowest and highest y a position may have and still be in the region, for a floor stacked over another one (a ship deck over its cabin). Omitted means any height." };
 };
 
 template <>

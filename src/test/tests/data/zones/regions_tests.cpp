@@ -62,6 +62,53 @@ TEST_CASE("regions: a region keeps its outer ring and holes", "[data][region]")
     REQUIRE(region.Outer.front()[1] == -52.49f);
     REQUIRE(region.Holes.size() == 1);
     REQUIRE(region.Holes.front().size() == 3);
+    REQUIRE_FALSE(region.YRange.has_value());
+}
+
+TEST_CASE("regions: a y range is kept as lowest, highest", "[data][region]")
+{
+    constexpr auto deck = R"(
+regions:
+  deck:
+    y_range: [-9.5, -6.0]
+    poly:
+      - [0.0, -7.0, 0.0]
+      - [1.0, -7.0, 0.0]
+      - [1.0, -7.0, 1.0]
+)";
+
+    const auto records = RegionsDataset::decode(deck);
+
+    REQUIRE(records.size() == 1);
+    REQUIRE(records.front().YRange.has_value());
+    REQUIRE((*records.front().YRange)[0] == -9.5f);
+    REQUIRE((*records.front().YRange)[1] == -6.0f);
+}
+
+TEST_CASE("regions: a y range that is not lowest, highest is rejected", "[data][region]")
+{
+    constexpr auto reversed = R"(
+regions:
+  deck:
+    y_range: [-6.0, -9.5]
+    poly:
+      - [0.0, -7.0, 0.0]
+      - [1.0, -7.0, 0.0]
+      - [1.0, -7.0, 1.0]
+)";
+
+    constexpr auto single = R"(
+regions:
+  deck:
+    y_range: [-6.0]
+    poly:
+      - [0.0, -7.0, 0.0]
+      - [1.0, -7.0, 0.0]
+      - [1.0, -7.0, 1.0]
+)";
+
+    REQUIRE_THROWS_AS(RegionsDataset::decode(reversed), std::runtime_error);
+    REQUIRE_THROWS_AS(RegionsDataset::decode(single), std::runtime_error);
 }
 
 TEST_CASE("regions: a ring that encloses nothing is rejected", "[data][region]")

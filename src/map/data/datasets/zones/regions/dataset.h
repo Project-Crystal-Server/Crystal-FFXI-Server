@@ -22,6 +22,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,9 +35,10 @@ using RegionRing = std::vector<std::array<float, 3>>;
 
 struct RegionData
 {
-    std::string             Name;
-    RegionRing              Outer;
-    std::vector<RegionRing> Holes;
+    std::string                         Name;
+    RegionRing                          Outer;
+    std::vector<RegionRing>             Holes;
+    std::optional<std::array<float, 2>> YRange; // lowest and highest y still inside, when the region is one floor of several
 };
 
 using Regions = std::vector<RegionData>;

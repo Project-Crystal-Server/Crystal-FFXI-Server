@@ -82,6 +82,17 @@ auto Dataset::decode(const std::string_view text) -> Records
             }
         }
 
+        if (source.y_range)
+        {
+            const auto& range = *source.y_range;
+            if (range.size() != 2 || range[0] > range[1])
+            {
+                throw std::runtime_error(fmt::format("region '{}' has a y_range that is not [lowest, highest]", name));
+            }
+
+            region.YRange = std::array<float, 2>{ range[0], range[1] };
+        }
+
         records.push_back(std::move(region));
     }
 
