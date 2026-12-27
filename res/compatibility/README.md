@@ -10,7 +10,7 @@ generated on a machine that has both installs (`tools/compat/`) and read by the 
 
 | File | Magic | Kind | Maps | Shipped `20100904_2` |
 |---|---|---|---|---|
-| `dialog_map.bin` | `PS2DLG01` | per-zone table | today's dialog line → 2010 line | 4,647,896 B, 243 zones |
+| `dialog_map.bin` | `PS2DLG01` | per-zone table | today's dialog line → 2010 line | 4,647,964 B, 243 zones |
 | `entity_map.bin` | `PS2ENT01` | per-zone table | today's static entity index → 2010 index (and back) | 218,022 B, 256 zones |
 | `events.bin` | `PS2EVT01` | per-zone set | the event numbers each zone's 2010 event files carry | 45,074 B, 255 zones |
 | `cutscene_map.bin` | `PS2CUT01` | per-zone lists | 2010 event → the actors it uses (2010 indexes) | 65,808 B, 200 zones |
@@ -64,10 +64,16 @@ the values mean.
   `console_s2c_1c.cpp`) then drops the packet instead of showing the wrong text.
 - **`hasZone(zone)`** is true when the zone has a record here, which is how the server knows the install has that
   zone's dialog at all.
-- **Coverage**: 243 zones, ids 1..252, 2,323,213 entries of which 1,941,842 are mapped (the largest zone table has 19,411
+- **Coverage**: 243 zones, ids 1..252, 2,323,247 entries of which 1,954,346 are mapped (the largest zone table has 19,413
   lines).
 - **Generator**: `tools/compat/dialog_map.py`. It aligns the two line lists in order (`align.py`, `difflib.SequenceMatcher`),
-  then falls back to an exact text match for lines the alignment missed.
+  then falls back to an exact text match for lines the alignment missed. Lines that were only reworded a little, or had a
+  typo fixed, are paired last (`dialog_near.py`): at least 90% alike, between the same two aligned neighbours, with the
+  same control codes and no different number, name or word such as "minor". Pairs those rules refuse can be added by hand
+  to its `HINTS`, and `dialog_reviewed_<version>.tsv` lists reworded texts accepted by review, for lines at the same place
+  between linked neighbours. Some of those are menus with fewer options in the older client.
+  `build_maps.sh` lists the near matches, least alike first, in `$TMPDIR/dialog_near_<version>.txt`
+  (`/tmp` if unset): read it before using the file.
 
 ### `entity_map.bin`: static NPC indices
 
@@ -119,7 +125,7 @@ This one is a set, not a map. The record values are event numbers.
   server ends its side of the event without the finish handler and logs
   `legacy: [zone-in ]event <event> in zone <zone> is not in the legacy data; skipped for <name>`. Without the file (or
   when it is empty) every event is allowed.
-- **Coverage**: 255 zones, 21,766 events in total (the largest zone has 976).
+- **Coverage**: 255 zones, 21,826 events in total (the largest zone has 976).
 - **Not checked**: that an event's *script* matches today's; only that it exists. See `docs/event-compare.md` and
   `docs/event-params.md` for the script comparison.
 - **Generator**: `tools/compat/event_map.py`.
@@ -146,7 +152,7 @@ offset  size    field
 ```
 
 - A set bit means the 2010 install has a real record for that item (a name other than the `.` placeholder). The shipped
-  file has 12,392 items.
+  file has 12,413 items.
 - **Server use**: `IdMaps::hasItem(id)`. Items the client lacks are kept away from it. Item `0` and `0xFFFF` (gil) are always
   allowed by the code; the generator also sets the bit for gil. Without the file every item is allowed.
 - **Generator**: `tools/compat/item_map.py`. It reads the item DATs (0xC00-byte records, bytes rotated by 5, `u32` id first) from
@@ -204,11 +210,10 @@ XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python entity_map_suffix.py <
 
 **Caveat: the shipped files are not reproducible from the install used for this work.** Regenerating from the install this work was done on (the FFXI-PS2 repo's `install/image/ffxi`) gives `entity_map.bin` with 243 zones (shipped: 256) and `items.bin` with 12,413 items (shipped: 12,392), and the bytes differ. The shipped maps were built from different inputs. The retail build is `20100904` plus a ROM4 update that is kept apart in that repo (`rom4-new/`), and which of the two states was installed when the shipped files were built is not recorded. Until that is settled, treat the shipped files as the reference, patch them rather than regenerating them, and compare any regenerated file against them (zone counts, `cmp`) before replacing one. To patch `entity_map.bin`, add the pair to `HINTS` and run the hints pass on the file in place (`python entity_map_hints.py <version> <file> <file>`). The Crystal module's NPC lists follow this map, so a newly mapped NPC also has to leave `modules/crystal/data/zones/*/npcs.yaml`.
 
-**The Arrapago Reef records (zone 54) were rebuilt from the `20100904_2` install**, in `entity_map.bin` and
-`dialog_map.bin`. All of the ToAU records (zones 46-79) had been built from the `20100617` client's files and fit that dump,
-not `20100904_2`. The others still do: the entity records of zones 61, 68, 70 and 79 and the dialog records of zones 46-48,
-50-53 and 55-79. `events.bin` also got the events missing from zones 51 (16-22), 54 (34, 35) and 65 (227), which missions
-and quests use; zone 70 still lacks 420-429 and 450-499.
+**The Arrapago Reef records of `entity_map.bin` (zone 54) were rebuilt from the `20100904_2` install.** All of its ToAU
+records (zones 46-79) had been built from the `20100617` client's files and fit that dump, not `20100904_2`; those of zones
+61, 68, 70 and 79 still do. `events.bin` also got the events missing from zones 51 (16-22), 54 (34, 35) and 65 (227), which
+missions and quests use; zone 70 still lacks 420-429 and 450-499. `dialog_map.bin` was regenerated whole.
 
 On Windows the event generator needs the `TMP` environment variable (it caches the parsed event files there).
 

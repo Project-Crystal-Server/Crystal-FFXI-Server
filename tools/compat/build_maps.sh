@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 export XI_OLD="$1" XI_OLD_TAG="$2" XI_OLD_HIGH_SHIFT="${4:-0}"
 OUT="$(cd "$(dirname "$0")/../.." && pwd)/res/compatibility/$3"
 mkdir -p "$OUT"
-python dialog_map.py "$OUT/dialog_map.bin"
+python dialog_map.py "$OUT/dialog_map.bin" "$3" "${TMPDIR:-/tmp}/dialog_near_$3.txt"   # lists the reworded lines it paired
 python entity_map.py "$OUT/entity_map.bin"
 python entity_map_hints.py "$3" "$OUT/entity_map.bin" "$OUT/entity_map.bin"
 python entity_map_suffix.py "$OUT/entity_map.bin" "$OUT/entity_map.bin"
