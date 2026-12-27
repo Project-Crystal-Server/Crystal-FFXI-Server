@@ -11,7 +11,7 @@ file and adds `crystal/cpp`. A new file in `phoenix/cpp` has to be added to that
 ## Speed check
 
 `cpp/speed_check.cpp` flags players who cover more ground per second of server time than their speed allows, such as
-a PCSX2 player running the emulator faster than real time. It checks every position update (about one every 2 seconds)
+a PCSX2 player running the emulator faster than real time. It checks every position update (about 2.5 a second)
 and flags a player who gets more than 3 seconds ahead of the allowed distance, so lag does not flag anyone.
 GMs, charmed players and events are skipped.
 

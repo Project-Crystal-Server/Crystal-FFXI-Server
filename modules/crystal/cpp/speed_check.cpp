@@ -1,4 +1,4 @@
-/*
+﻿/*
 ===========================================================================
 
   Copyright (c) 2026 Project Crystal Dev Team
@@ -43,7 +43,7 @@ using namespace std::chrono_literals;
 namespace
 {
 
-constexpr size_t kReportUpdates = 10;   // updates averaged in the log. The 2010 client sends one about every 2 seconds
+constexpr size_t kReportUpdates = 10;   // updates averaged in the log. Legacy PS2 client sends about 2.5 a second, fewer on a bad connection
 constexpr size_t kSpeedUpdates  = 3;    // updates before a slower speed counts, as the client hears about it late
 constexpr float  kMaxCredit     = 3.0f; // seconds of running
 constexpr auto   kMoveGrace     = 3s;   // after an event, a zone-in or a server-side move
