@@ -34,14 +34,26 @@ class NavMesh;
 // An area a mob is allowed to roam in: an outer ring plus any number of holes.
 // Triangulated in the XZ plane up front, so picking a point is a weighted pick over triangles instead of guessing inside the bounding box until something sticks.
 // The rings are drawn by hand and only approximate the walkable floor, so queries take a navmesh and only return points it agrees with.
+// An optional y range limits the region to one floor where others share its footprint, such as a ship's deck over its cabin.
 class RoamRegion
 {
 public:
     using Ring = std::vector<Vector3>;
 
-    RoamRegion(const Ring& outer, const std::vector<Ring>& holes);
+    // lowest and highest y still inside the region
+    struct YRange
+    {
+        float min;
+        float max;
+    };
 
+    RoamRegion(const Ring& outer, const std::vector<Ring>& holes, Maybe<YRange> yRange = std::nullopt);
+
+    // inside the footprint in the XZ plane, height ignored
     auto contains(float x, float z) const -> bool;
+
+    // inside the footprint and, when the region has one, its y range
+    auto contains(const position_t& position) const -> bool;
 
     // whether any of the region sits on the navmesh at all. one that misses it entirely would fail silently at runtime
     auto hasWalkableSurface(const NavMesh& navMesh) const -> bool;
@@ -55,10 +67,10 @@ public:
     // nearest point of the region to `position`, or `position` itself when it is already inside
     auto closestPoint(const position_t& position) const -> position_t;
 
-    // how far along `direction` stays in the region, up to `distance`
+    // how far along `direction` stays in the footprint, up to `distance`. height is not considered
     auto clampToRegion(const position_t& from, const Vector3& direction, float distance) const -> float;
 
-    // how far outside the region `position` is in the XZ plane, or zero when it is inside
+    // how far outside the region `position` is, or zero when it is inside: the XZ distance to the footprint combined with the gap to the y range
     auto distanceOutside(const position_t& position) const -> float;
 
 private:
@@ -72,6 +84,9 @@ private:
 
     auto samplePoint() const -> position_t;
     auto acceptPoint(const position_t& point, const NavMesh* navMesh) const -> Maybe<position_t>;
+
+    // `y` moved into the y range, or left alone when the region has none
+    auto clampHeight(float y) const -> float;
 
     struct Edge
     {
@@ -87,4 +102,6 @@ private:
     // rejects a position before it walks the triangles
     std::ranges::minmax_result<float> boundsX_{};
     std::ranges::minmax_result<float> boundsZ_{};
+
+    Maybe<YRange> yRange_;
 };

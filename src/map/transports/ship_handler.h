@@ -46,4 +46,5 @@ private:
 
     std::vector<Ship>   ships_;
     std::vector<Voyage> voyages_;
+    std::vector<CZone*> carrying_; // crossings that had riders aboard on the last tick
 };

@@ -24,7 +24,10 @@
 #include "common/earth_time.h"
 #include "common/enum_traits.h"
 
+#include "ai/ai_container.h"
 #include "data/loader.h"
+#include "entities/mob_entity.h"
+#include "spawn_handler.h"
 #include "utils/zoneutils.h"
 #include "zone.h"
 
@@ -35,6 +38,37 @@ namespace
 {
 
 using ZoneSettingsDataset = xi::data::datasets::zones::settings::Dataset;
+
+// Respawns go out in 30s waves that take anything due within 15s, and a despawn takes 3s to fade.
+// Past both, so a wave never spawns a mob that is still fading out; they are back 5-35s after docking.
+constexpr auto kVoyageEndRespawn = 20s;
+
+// Mobs that only appear when a script, a lottery or a time window says so. They are cleared too,
+// but their own logic decides when they come back.
+constexpr auto kOwnSchedule = xi::SpawnType::Lottery | xi::SpawnType::Windowed | xi::SpawnType::Scripted;
+
+// A crossing that has just put its riders ashore starts the next one with a clean ship: whatever is
+// still up despawns, and the regular mobs come back at fresh spots in their roam region.
+void resetMobs(CZone* PZone)
+{
+    PZone->ForEachMob(
+        [PZone](CMobEntity* PMob)
+        {
+            // The dead are already on their way out on their own timer (and a kill still rolls its NM).
+            if (!PMob->PAI->IsSpawned() || PMob->isDead() || (PMob->m_Behavior & xi::Behavior::NoDespawn) != xi::Behavior::None)
+            {
+                return;
+            }
+
+            PMob->PAI->Despawn();
+
+            if ((PMob->m_SpawnType & kOwnSchedule) == xi::SpawnType::Normal)
+            {
+                // Override the despawn's regular respawn timer, as the leave-your-region despawn does.
+                PZone->spawnHandler().registerForRespawn(PMob, kVoyageEndRespawn);
+            }
+        });
+}
 
 // Seconds into the current cycle.
 auto cyclePosition(const uint32 now, const uint32 offset, const uint32 every) -> uint32
@@ -221,9 +255,10 @@ void ShipHandler::tick()
     // Both directions cross the same zone, so it is only empty when neither leg has anyone aboard.
     // Check one leg alone and each direction throws the other's passengers out the moment they board.
     std::vector<CZone*> emptied;
+    std::vector<CZone*> sailing;
     for (const auto& voyage : voyages_)
     {
-        if (std::ranges::contains(emptied, voyage.zone))
+        if (std::ranges::contains(emptied, voyage.zone) || std::ranges::contains(sailing, voyage.zone))
         {
             continue;
         }
@@ -235,10 +270,20 @@ void ShipHandler::tick()
                                               });
         if (busy)
         {
+            sailing.emplace_back(voyage.zone);
             continue;
         }
 
         emptied.emplace_back(voyage.zone);
+
+        // The crossing ended on this tick. A zone mid-crossing when the server started waits for its first docking.
+        if (std::ranges::contains(carrying_, voyage.zone))
+        {
+            resetMobs(voyage.zone);
+        }
+
         voyage.zone->DisembarkAll();
     }
+
+    carrying_ = std::move(sailing);
 }

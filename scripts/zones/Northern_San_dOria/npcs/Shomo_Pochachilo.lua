@@ -8,9 +8,9 @@ local entity = {}
 
 entity.onTrigger = function(player, npc)
     -- TODO: Verify this, and move to quest script
-    local questFatherAndSon = player:getQuestStatus(xi.questLog.SANDORIA, xi.quest.id.sandoria.FATHER_AND_SON)
-
-    if questFatherAndSon == xi.questStatus.QUEST_COMPLETED then
+    -- She comments on the rod being given back to Ailbeche, which happens after Father and Son is
+    -- completed and is only recorded by this title.
+    if player:hasTitle(xi.title.FAMILY_COUNSELOR) then
         player:startEvent(696)
     else
         player:startEvent(675)

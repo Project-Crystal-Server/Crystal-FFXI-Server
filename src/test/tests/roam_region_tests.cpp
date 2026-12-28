@@ -40,12 +40,22 @@ auto squareWithHole() -> RoamRegion
     return RoamRegion(outer, { hole });
 }
 
-// surface walk that lands `drift` yalms off the requested point, like a mob sliding along geometry
+// the same square as one floor of several: only y between -12 and -8 is inside
+auto deckOverCabin() -> RoamRegion
+{
+    const RoamRegion::Ring outer{ { 0.0f, -10.0f, 0.0f }, { 100.0f, -10.0f, 0.0f }, { 100.0f, -10.0f, 100.0f }, { 0.0f, -10.0f, 100.0f } };
+
+    return RoamRegion(outer, {}, RoamRegion::YRange{ .min = -12.0f, .max = -8.0f });
+}
+
+// surface walk that lands `drift` yalms off the requested point, like a mob sliding along geometry.
+// given a floor, every walk and snap ends at that height instead, like a mesh with one floor under the point
 class DriftingNavMesh final : public NavMesh
 {
 public:
-    explicit DriftingNavMesh(float drift)
+    explicit DriftingNavMesh(float drift, Maybe<float> floorY = std::nullopt)
     : drift_(drift)
+    , floor_(floorY)
     {
     }
 
@@ -53,6 +63,10 @@ public:
     {
         result = end;
         result.x += drift_;
+        if (floor_)
+        {
+            result.y = *floor_;
+        }
         return true;
     }
 
@@ -73,7 +87,12 @@ public:
 
     auto findClosestValidPoint(const position_t& position) const -> Maybe<position_t> override
     {
-        return position;
+        auto snapped = position;
+        if (floor_)
+        {
+            snapped.y = *floor_;
+        }
+        return snapped;
     }
 
     auto findFurthestValidPoint(const position_t&, const position_t& endPosition) const -> Maybe<position_t> override
@@ -86,7 +105,8 @@ public:
     }
 
 private:
-    float drift_;
+    float        drift_;
+    Maybe<float> floor_;
 };
 
 } // namespace
@@ -261,4 +281,59 @@ TEST_CASE("RoamRegion clamps a leg at the first boundary it would cross", "[roam
     // outside start gets nothing
     const position_t outside{ -5.0f, -10.0f, 50.0f, 0, 0 };
     CHECK(region.clampToRegion(outside, east, 20.0f) == 0.0f);
+}
+
+TEST_CASE("RoamRegion without a y range ignores height", "[roam_region]")
+{
+    const auto region = squareWithHole();
+
+    const position_t high{ 10.0f, 500.0f, 10.0f, 0, 0 };
+    CHECK(region.contains(high));
+    CHECK(region.distanceOutside(high) == 0.0f);
+    CHECK(region.closestPoint(high).y == high.y);
+}
+
+TEST_CASE("RoamRegion with a y range counts another floor as outside", "[roam_region]")
+{
+    const auto region = deckOverCabin();
+
+    const position_t onDeck{ 10.0f, -10.0f, 10.0f, 0, 0 };
+    const position_t inCabin{ 10.0f, -2.0f, 10.0f, 0, 0 };
+
+    CHECK(region.contains(onDeck));
+    CHECK_FALSE(region.contains(inCabin));
+
+    // the footprint check alone still ignores height
+    CHECK(region.contains(inCabin.x, inCabin.z));
+
+    CHECK(region.distanceOutside(onDeck) == 0.0f);
+    CHECK(std::abs(region.distanceOutside(inCabin) - 6.0f) < 0.01f);
+
+    // nearest point is straight up onto the deck
+    const auto back = region.closestPoint(inCabin);
+    CHECK(back.x == inCabin.x);
+    CHECK(back.z == inCabin.z);
+    CHECK(back.y == -8.0f);
+
+    // past the edge and below the deck: both gaps count
+    const position_t westBelow{ -3.0f, -4.0f, 50.0f, 0, 0 };
+    CHECK(std::abs(region.distanceOutside(westBelow) - 5.0f) < 0.01f);
+}
+
+TEST_CASE("RoamRegion with a y range only hands out points on its floor", "[roam_region]")
+{
+    const auto            region = deckOverCabin();
+    const DriftingNavMesh cabin(0.0f, -2.0f);
+    const DriftingNavMesh deck(0.0f, -10.0f);
+
+    const position_t from{ 50.0f, -10.0f, 10.0f, 0, 0 };
+    for (int i = 0; i < 200; ++i)
+    {
+        CHECK_FALSE(region.randomPoint(&cabin).has_value());
+        CHECK_FALSE(region.randomPointAt(from, 20.0f, &cabin).has_value());
+    }
+
+    const auto point = region.randomPoint(&deck);
+    REQUIRE(point.has_value());
+    CHECK(region.contains(*point));
 }

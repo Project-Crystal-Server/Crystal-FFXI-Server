@@ -157,6 +157,12 @@ xi.mob.phOnDespawn = function(ph, phNmId, chance, cooldown, params)
         return false
     end
 
+    -- Only a killed PH rolls. One despawned alive (it left its roam region, its spawn
+    -- window closed, a script removed it) still has HP and gets no roll.
+    if ph:getHP() > 0 then
+        return false
+    end
+
     -- ensure certain boolean params exist
     local paramKeys =
     {

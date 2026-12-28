@@ -93,6 +93,7 @@ HINTS = {
         (244, 0x0C9, 0x0BF, "unnamed actor; events 10139 in 2010, 10214 today"),
         (244, 0x0CA, 0x0C0, "unnamed actor; events 10139 in 2010, 10214 today"),
 # Kept only in the saved entity_map.bin: the hints pass skips occupied slots, so these can't be HINTS lines.
+#       (239, 0x0A7, 0x09D, "Festive Moogle; events 503/504 in 2010, 503/504/531 today"),   # was 0x09C, an older Festive Moogle with events 501/502: the 2010 client froze on every talk
 #       (244, 0x09C, 0x092, "unnamed actor; events 10061/10062 in 2010, 10061/10206 today"),   # unmapped; older index held by another NPC in the loaded map
 #       (244, 0x09D, 0x093, "unnamed actor; events 10061/10062 in 2010, 10061/10062 today"),   # was 0x092; slot already mapped
 #       (244, 0x09E, 0x094, "unnamed actor; events 10061/10062 in 2010, 10061/10062 today"),   # was 0x093; slot already mapped
