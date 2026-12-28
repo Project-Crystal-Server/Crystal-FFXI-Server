@@ -92,6 +92,7 @@ phoenix/lua
 # Crystal modules
 crystal/cpp
 crystal/lua
+crystal/sql/audit_speed.sql
 
 # Dynamis
 phoenix/dynamis/lua/

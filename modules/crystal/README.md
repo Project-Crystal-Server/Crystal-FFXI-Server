@@ -8,6 +8,22 @@ Project Crystal's own module.
 Phoenix's `phoenix/cpp/help_desk_redirect.cpp`, so `init.txt` lists the Phoenix C++ files one by one without that
 file and adds `crystal/cpp`. A new file in `phoenix/cpp` has to be added to that list too.
 
+## Speed check
+
+`cpp/speed_check.cpp` flags players who cover more ground per second of server time than their speed allows, such as
+a PCSX2 player running the emulator faster than real time. It checks every position update (about 2.5 a second)
+and flags a player who gets more than 3 seconds ahead of the allowed distance, so lag does not flag anyone.
+GMs, charmed players and events are skipped.
+
+Settings are in `map.lua`. `SPEED_CHECK_MODE`: 0 is off, 1 only logs, 2 warns and then kicks, 3 kicks at once. A warning
+lasts until the player logs out. `SPEED_CHECK_TOLERANCE` is how far over their speed a player may average, and
+`SPEED_CHECK_WARN_MSG` is the warning text.
+
+Every warning and kick goes to the map log and the `audit_speed` table (`sql/audit_speed.sql`, applied by `dbtool`).
+Rows with `enforced` = 0 come from mode 1. The speed is the average of the last 10 updates or fewer. One very large
+move among normal ones is more likely a position hack than a sped-up emulator. Mode 1 also writes each player's measured
+speed to the debug log every 10 updates.
+
 ## Legacy client events
 
 `lua/cop_rites_of_life.lua`: Changes how The Rites of Life begins. The 2010 PS2 client always ends the CoP 
