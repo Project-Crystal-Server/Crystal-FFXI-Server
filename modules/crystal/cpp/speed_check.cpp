@@ -47,9 +47,9 @@ constexpr size_t kReportUpdates = 10;   // updates averaged in the log
 constexpr size_t kSpeedUpdates  = 3;    // updates before a slower speed counts, as the client hears about it late
 constexpr float  kMaxCredit     = 3.0f; // seconds of running
 constexpr float  kSendInterval  = 0.4f; // seconds between a PS2 client's updates by its own clock. Lag makes it longer, never shorter
-constexpr float  kMaxSendCredit = 5.0f; // seconds of updates that may arrive in one burst
+constexpr float  kMaxSendCredit = 3.0f; // seconds of updates that may arrive in one burst
 constexpr auto   kMoveGrace     = 3s;   // after an event, a zone-in or a server-side move
-constexpr auto   kWarnPause     = 10s;  // time to react to the warning
+constexpr auto   kWarnPause     = 8s;   // time to react to the warning
 
 enum class Mode : uint8
 {
@@ -74,7 +74,8 @@ struct State
     uint32                           sinceReport{};
     std::optional<timer::time_point> lastUpdate{};
     timer::time_point                ignoreUntil{};
-    bool                             warned{}; // until they log out
+    timer::time_point                ignoreMovesUntil{}; // the update rate still counts
+    bool                             warned{};           // until they log out
 
     // Start over once the pause ends. Never shortens a pause that is already running.
     void pause(const timer::time_point now, const timer::duration length)
@@ -180,10 +181,16 @@ class SpeedCheck : public CPPModule
         const auto now   = timer::now();
         auto&      state = states_[PChar->id];
 
-        if (PChar->m_GMlevel > 0 || PChar->isCharmed || PChar->isInEvent() || PChar->pendingPositionUpdate)
+        if (PChar->m_GMlevel > 0 || PChar->isCharmed || PChar->pendingPositionUpdate)
         {
             state.pause(now, kMoveGrace);
             return false;
+        }
+
+        // An event may move the player, but it does not change how often the client sends
+        if (PChar->isInEvent())
+        {
+            state.ignoreMovesUntil = now + kMoveGrace;
         }
 
         const auto* packet = data.as<GP_CLI_COMMAND_POS>();
@@ -204,7 +211,7 @@ class SpeedCheck : public CPPModule
         newPos.z          = packet->y; // Not a typo.
 
         const float seconds = std::chrono::duration<float>(now - *state.lastUpdate).count();
-        const float moved   = distance(PChar->loc.p, newPos, true);
+        const float moved   = now < state.ignoreMovesUntil ? 0.0f : distance(PChar->loc.p, newPos, true);
         state.lastUpdate    = now;
 
         state.updates.push_back({ seconds, moved, clientSpeed(PChar) });
