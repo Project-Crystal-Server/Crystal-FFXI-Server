@@ -16,7 +16,7 @@ not flag anyone. GMs and charmed players are skipped, and movement during events
 
 A second check is for PS2 clients only, and also works during events and while the player stands still. They send an
 update about every 0.4 seconds by their own clock, so a sped-up client sends them faster. A client that gets more than
-5 seconds of updates ahead is flagged. A bad connection only makes a client send less often. The PC client's rate has
+3 seconds of updates ahead is flagged. A bad connection only makes a client send less often. The PC client's rate has
 not been measured.
 
 Settings are in `map.lua`. `SPEED_CHECK_MODE` is one of:
@@ -183,10 +183,10 @@ their reactions. With the override, event 16 gets the race and completes the mis
 for event 30 plays event 16 again at the Regal Pawprints.
 
 `lua/festive_moogle.lua`: The Festive Moogles' gift menu (Port Bastok event 380, Port San d'Oria event 773, Windurst
-Walls event 503), for clients up to `20100904_2`. "Never mind" ends today's events with 0x40000000 but the 2010 ones
-with option 0, which the core takes for a gift. The client also has no data for the Destrier Beret and the Chocobo
-Shirt. With the override, those clients are offered only the gifts they have, and an option that isn't one of the
-lines offered gives nothing. A gift left out stays owed to the player.
+Walls event 503), for clients before `20140916_1`. "Never mind" ends the events with 0x40000000 from `20140916_1` on, but
+with option 0 up to `20120509_3`, which the core takes for a gift. 
+Older clients also have no data for some of the gifts. With the override, a client is offered only the gifts it
+has, and an option that isn't one of the lines offered gives nothing. A gift left out stays owed to the player.
 
 ## Turning off what the 2010 PS2 client lacks
 
