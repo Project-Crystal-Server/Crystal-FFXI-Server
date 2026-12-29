@@ -133,7 +133,7 @@ auto login(MapSession* PSession, CBasicPacket& packet) -> Result
 // 0x00D - GP_SERV_CHAR_PC
 // Removes Monstrosity, Geomancy, hitbox, and flags6 fields.
 // Moves the look data forward 10 bytes and resizes the packet
-auto charPc(MapSession* /* PSession */, CBasicPacket& packet) -> Result
+auto charPc(MapSession* PSession, CBasicPacket& packet) -> Result
 {
     Rewrite rw(packet);
 
@@ -169,7 +169,15 @@ auto charPc(MapSession* /* PSession */, CBasicPacket& packet) -> Result
         rw.move(0x5A, 0x50, nameLen);
     }
 
-    rw.out<uint8>(0x20, clampChocoboIndex(rw.in<uint8>(0x20)));
+    auto flags = clampChocoboIndex(rw.in<uint8>(0x20));
+
+    // Bit 1 hides the character. The 0x037 has the same flag for the player's own.
+    const auto* PChar = PSession->PChar.get();
+    if (PChar && actIndex == PChar->targid && cutscene::showsPlayer(PChar))
+    {
+        flags &= static_cast<uint8>(~0x02);
+    }
+    rw.out<uint8>(0x20, flags);
 
     return Result::Rewritten;
 }

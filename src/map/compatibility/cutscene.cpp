@@ -289,4 +289,14 @@ auto isZoneInActor(CCharEntity* PChar, const uint16 actIndex) -> bool
     return std::ranges::find(preload.actors, actIndex) != preload.actors.end();
 }
 
+// The server hides the player for every zone-in event (luautils::OnZoneIn), and the client starts the event with them
+// hidden. Today's first Mog House scene shows them again near its start. The older one only does it at the end, so
+// the moogle talked to an empty room. No other zone-in event was found with that difference.
+auto showsPlayer(const CCharEntity* PChar) -> bool
+{
+    constexpr int32 kFirstMogHouseScene = 30000;
+
+    return PChar->inMogHouse() && PChar->currentEvent->eventId == kFirstMogHouseScene;
+}
+
 } // namespace compatibility::cutscene

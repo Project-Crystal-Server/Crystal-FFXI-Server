@@ -178,6 +178,11 @@ HINTS = {
         (244, 0x0D5, 0x0CB, "unnamed actor; events 10139/10151 in 2010, 10139/10151/10209/10211/10215 today"),
         (70, 0x000, 0x000, "no actor; the server drops packets that carry index 0 without it"),
         (239, 0x0A7, 0x09D, "Festive Moogle; the one events 503/504 use, not its older duplicate"),
+        # Jeuno's Mog House moogles come after four unplaced ones in the older client and after eight today, so the
+        # alignment pairs the older one with today's fifth.
+        (244, 0x077, 0x06E, "Mog House Moogle; events 30000/30001/30002/... on both"),
+        (245, 0x0A6, 0x09E, "Mog House Moogle; events 30000/30001/30002/... on both"),
+        (246, 0x072, 0x06A, "Mog House Moogle; events 30000/30001/30002/... on both"),
         # Unnamed actors that mostly carry an event more today, so the alignment leaves them out.
         (2, 0x14C, 0x146, "unnamed actor; events 4500/4501/4502/... in 2010, 4500/4501/4502/... today"),
         (4, 0x177, 0x10A, "unnamed actor; events 4500/4501/4502/... in 2010, 4500/4501/4502/... today"),
@@ -302,6 +307,18 @@ HINTS = {
         (244, 0x0B7, 0x0AD, "unnamed actor; events 10102/10139/10151 in 2010, 10102/10139/10151/... today"),
         (244, 0x0D4, 0x0CA, "unnamed actor; events 10151 in 2010, 10151/10209/10211 today"),
         (246, 0x08F, 0x086, "unnamed actor; events 324/325/327/331/332/338 in 2010, 324/325/327/... today"),
+    ],
+    # The same Mog House moogles as above. Checked on the PS2 clients from before and after these two versions
+    # (20090403_3 and 20100617_B): the moogle has the same index in both.
+    "30090710_2": [
+        (244, 0x077, 0x06E, "Mog House Moogle"),
+        (245, 0x0A6, 0x09E, "Mog House Moogle"),
+        (246, 0x072, 0x06A, "Mog House Moogle"),
+    ],
+    "30100317_3": [
+        (244, 0x077, 0x06E, "Mog House Moogle"),
+        (245, 0x0A6, 0x09E, "Mog House Moogle"),
+        (246, 0x072, 0x06A, "Mog House Moogle"),
     ],
 }
 

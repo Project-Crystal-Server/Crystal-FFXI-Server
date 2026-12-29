@@ -350,7 +350,7 @@ auto battle2(MapSession* /* PSession */, CBasicPacket& packet) -> Result
 // 0x037 - GP_SERV_SERVERSTATUS
 // Legacy clients have 1 high bit per status icon instead of 2, and nothing after it.
 // Effects that need the second bit don't exist on legacy clients, so their icons are cleared.
-auto serverStatus(MapSession* /* PSession */, CBasicPacket& packet) -> Result
+auto serverStatus(MapSession* PSession, CBasicPacket& packet) -> Result
 {
     Rewrite rw(packet);
 
@@ -367,6 +367,12 @@ auto serverStatus(MapSession* /* PSession */, CBasicPacket& packet) -> Result
         {
             bits1 |= 1u << i;
         }
+    }
+
+    // Bit 0 of 0x28 hides the player's own character. The 0x00D has the same flag.
+    if (PSession->PChar && cutscene::showsPlayer(PSession->PChar.get()))
+    {
+        packet.ref<uint8>(0x28) &= static_cast<uint8>(~0x01);
     }
 
     // Byte 0x38 is sent as is. Its New Adventurer and Mentor bits set the same icons the 0x00D does,

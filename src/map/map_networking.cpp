@@ -303,6 +303,17 @@ int32 MapNetworking::recv_parse(uint8* buff, size_t* buffsize, MapSession* PSess
 
         if (PSession->charID != 0 && PSession->charID != packetCharID)
         {
+            // The old character has logged out and its session only stays to resend the 0x00B. A client logging in
+            // another character got that 0x00B, so give up the address. handle_incoming_packet still holds PSession, so
+            // stop here: the client's next 0x00A creates the new session.
+            if (PSession->zone_type == GP_GAME_LOGOUT_STATE::LOGOUT && PSession->PChar == nullptr && hasLobbySession(packetCharID, ipp))
+            {
+                ShowDebugFmt("recv_parse: charid {} from {} replaced already logged out charid {} from same ip", packetCharID, ipp.toString(), PSession->charID);
+                PSession->shuttingDown = 0; // its account session is already deleted, and one there now is a new login
+                mapSessions_.destroySession(PSession);
+                return -1;
+            }
+
             ShowWarningFmt("recv_parse: 0x00A for charid {} from {} dropped, that address belongs to charid {}", packetCharID, ipp.toString(), PSession->charID);
             return -1;
         }
@@ -324,7 +335,7 @@ int32 MapNetworking::recv_parse(uint8* buff, size_t* buffsize, MapSession* PSess
             expansions = rsetBuild->get<uint32>("client_expansions");
         }
         PSession->client = compatibility::identify(loginPacket.sPlatform, loginPacket.Ver, build, expansions);
-        ShowInfoFmt("recv_parse: charid {} from {}: client {}", packetCharID, ipp.toString(), PSession->client.describe());
+        ShowDebugFmt("recv_parse: charid {} from {}: client {}", packetCharID, ipp.toString(), PSession->client.describe());
         if (PSession->client.console() && !PSession->client.translated())
         {
             ShowWarningFmt("recv_parse: charid {}: no translation profile for this console build; it gets today's packets as they are", packetCharID);
@@ -414,7 +425,7 @@ int32 MapNetworking::recv_parse(uint8* buff, size_t* buffsize, MapSession* PSess
         // accepted, and the client drops every datagram that is not newer than that (it never recovers).
         if (PSession->blowfish.status == BLOWFISH_WAITING || PSession->blowfish.status == BLOWFISH_PENDING_ZONE)
         {
-            ShowInfoFmt("recv_parse: charid {} from {}: 0x00A starts the sequence (retry {})", packetCharID, ipp.toString(), loginPacket.unknown00);
+            ShowDebugFmt("recv_parse: charid {} from {}: 0x00A starts the sequence (retry {})", packetCharID, ipp.toString(), loginPacket.unknown00);
 
             PSession->client_packet_id = 0;
             PSession->server_packet_id = 0;
@@ -718,12 +729,12 @@ int32 MapNetworking::send_parse(uint8* buff, size_t* buffsize, MapSession* PSess
 
                     incrementKeyAfterEncrypt = true;
 
-                    ShowInfoFmt("send_parse: charid {}: 0x00B state {} to {} in datagram {} (client acked {})",
-                                PSession->charID,
-                                static_cast<uint32>(PSession->zone_type),
-                                PSession->zone_ipp.toString(),
-                                PSession->server_packet_id,
-                                PSession->client_packet_id);
+                    ShowDebugFmt("send_parse: charid {}: 0x00B state {} to {} in datagram {} (client acked {})",
+                                 PSession->charID,
+                                 static_cast<uint32>(PSession->zone_type),
+                                 PSession->zone_ipp.toString(),
+                                 PSession->server_packet_id,
+                                 PSession->client_packet_id);
 
                     if (PSession->zone_type != GP_GAME_LOGOUT_STATE::LOGOUT)
                     {
