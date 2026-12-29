@@ -47,6 +47,9 @@ auto zoneInActorCount(const CCharEntity* PChar) -> uint16;
 // Whether an NPC (today's index) is a zone-in actor of the event in progress.
 auto isZoneInActor(CCharEntity* PChar, uint16 actIndex) -> bool;
 
+// Whether the event in progress needs the player's own character visible from its start.
+auto showsPlayer(const CCharEntity* PChar) -> bool;
+
 // Logs an event the client's files lack and ends it on the server without its finish handler.
 void skipMissingEvent(MapSession* PSession, const char* what, uint16 zone, uint16 event);
 
