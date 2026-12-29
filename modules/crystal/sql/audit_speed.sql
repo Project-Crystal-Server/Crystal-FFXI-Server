@@ -2,7 +2,7 @@
 -- Speed check log, written by modules/crystal/cpp/speed_check.cpp. One row per warning or kick.
 --
 -- speed and updates_per_sec cover the last 10 position updates or fewer.
--- A very large largest_move is more likely a position hack than a sped-up emulator.
+-- A very large largest_move is more likely a position hack than a sped-up client.
 --
 -- Note: This table preserves existing data during database updates.
 --

@@ -45,7 +45,8 @@ void GP_CLI_COMMAND_ITEM_STACK::process(MapSession* PSession, CCharEntity* PChar
         if (settings::get<uint8>("map.LIGHTLUGGAGE_BLOCK") == static_cast<int32>(++PItemContainer->SortingPacket))
         {
             ShowWarning("lightluggage detected: <%s> will be removed from server", PChar->getName());
-            charutils::ForceLogout(PChar);
+            // The zone tick logs them out. ForceLogout() here would destroy PChar while the zone still points to it.
+            PChar->status = xi::Status::Shutdown;
         }
 
         return;

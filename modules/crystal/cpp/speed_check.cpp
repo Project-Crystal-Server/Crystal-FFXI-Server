@@ -26,10 +26,10 @@
 #include "common/utils.h"
 #include "map/entities/char_entity.h"
 #include "map/enums/chat_message_type.h"
+#include "map/map_session.h"
 #include "map/packets/basic.h"
 #include "map/packets/c2s/0x015_pos.h"
 #include "map/packets/s2c/0x017_chat_std.h"
-#include "map/utils/charutils.h"
 #include "map/utils/moduleutils.h"
 
 #include <algorithm>
@@ -43,9 +43,11 @@ using namespace std::chrono_literals;
 namespace
 {
 
-constexpr size_t kReportUpdates = 10;   // updates averaged in the log. Legacy PS2 client sends about 2.5 a second, fewer on a bad connection
+constexpr size_t kReportUpdates = 10;   // updates averaged in the log
 constexpr size_t kSpeedUpdates  = 3;    // updates before a slower speed counts, as the client hears about it late
 constexpr float  kMaxCredit     = 3.0f; // seconds of running
+constexpr float  kSendInterval  = 0.4f; // seconds between a PS2 client's updates by its own clock. Lag makes it longer, never shorter
+constexpr float  kMaxSendCredit = 5.0f; // seconds of updates that may arrive in one burst
 constexpr auto   kMoveGrace     = 3s;   // after an event, a zone-in or a server-side move
 constexpr auto   kWarnPause     = 10s;  // time to react to the warning
 
@@ -68,6 +70,7 @@ struct State
 {
     std::deque<Update>               updates{}; // newest last
     float                            credit{ kMaxCredit };
+    float                            sendCredit{ kMaxSendCredit };
     uint32                           sinceReport{};
     std::optional<timer::time_point> lastUpdate{};
     timer::time_point                ignoreUntil{};
@@ -78,6 +81,7 @@ struct State
     {
         updates.clear();
         credit      = kMaxCredit;
+        sendCredit  = kMaxSendCredit;
         sinceReport = 0;
         lastUpdate.reset();
         ignoreUntil = std::max(ignoreUntil, now + length);
@@ -117,8 +121,9 @@ auto summarize(const std::deque<Update>& updates) -> Summary
 
 } // namespace
 
-// Flags players who cover more ground per second of server time than their speed allows.
-// Goes by server time, since the client's own clock speeds up with the emulator.
+// Flags players who cover more ground per second of server time than their speed allows. PS2 clients are also flagged for
+// sending updates faster than their send timer should, which shows a sped-up client even while the player stands still.
+// Goes by server time, since a sped-up client's own clock runs fast too.
 class SpeedCheck : public CPPModule
 {
     std::unordered_map<uint32, State> states_;
@@ -223,7 +228,17 @@ class SpeedCheck : public CPPModule
 
         if (state.credit < 0.0f)
         {
-            return onTooFast(PChar, state, limit, mode, now);
+            return onTooFast(PChar, state, "moved too far", limit, mode, now);
+        }
+
+        // Each update uses up one send interval. The rate of today's PC client has not been measured, so it is left out.
+        if (PSession->client.platform == compatibility::Platform::PS2)
+        {
+            state.sendCredit = std::min(state.sendCredit + seconds * tolerance - kSendInterval, kMaxSendCredit);
+            if (state.sendCredit < 0.0f)
+            {
+                return onTooFast(PChar, state, "sent updates too often", limit, mode, now);
+            }
         }
 
         // Shows what the server measures for everyone while the limits are being tuned
@@ -231,25 +246,26 @@ class SpeedCheck : public CPPModule
         {
             state.sinceReport  = 0;
             const auto average = summarize(state.updates);
-            ShowDebugFmt("Speed check: {} ({}) averaged {:.1f} yalms/s, limit {:.1f}, {:.1f} updates/s, credit {:.1f}s",
+            ShowDebugFmt("Speed check: {} ({}) averaged {:.1f} yalms/s, limit {:.1f}, {:.1f} updates/s, credit {:.1f}s, send credit {:.1f}s",
                          PChar->getName(),
                          PChar->id,
                          average.speed,
                          limit,
                          average.rate,
-                         state.credit);
+                         state.credit,
+                         state.sendCredit);
         }
 
         return false;
     }
 
     // Returns true if the player was kicked, which also drops the packet
-    auto onTooFast(CCharEntity* PChar, State& state, const float limit, const Mode mode, const timer::time_point now) -> bool
+    auto onTooFast(CCharEntity* PChar, State& state, const std::string& reason, const float limit, const Mode mode, const timer::time_point now) -> bool
     {
         const bool enforced = mode != Mode::LogOnly;
         const bool kick     = mode == Mode::Kick || state.warned;
 
-        writeLog(PChar, summarize(state.updates), limit, kick, enforced);
+        writeLog(PChar, summarize(state.updates), reason, limit, kick, enforced);
         state.pause(now, kWarnPause);
 
         if (!kick)
@@ -270,18 +286,21 @@ class SpeedCheck : public CPPModule
             return false;
         }
 
-        charutils::ForceLogout(PChar);
+        // The zone tick logs them out, as for leaveGame(). ForceLogout() here would queue the 0x00B at once, and sending
+        // it destroys PChar while the zone still points to it.
+        PChar->status = xi::Status::Shutdown;
         return true;
     }
 
-    static void writeLog(const CCharEntity* PChar, const Summary& summary, const float limit, const bool kick, const bool enforced)
+    static void writeLog(const CCharEntity* PChar, const Summary& summary, const std::string& reason, const float limit, const bool kick, const bool enforced)
     {
         const std::string action = kick ? "Kick" : "Warning";
 
-        ShowWarningFmt("Speed check: {} ({}) in zone {}: {:.1f} yalms/s, limit {:.1f}, {:.1f} updates/s, largest move {:.1f}. {}{}",
+        ShowWarningFmt("Speed check: {} ({}) in zone {} {}: {:.1f} yalms/s, limit {:.1f}, {:.1f} updates/s, largest move {:.1f}. {}{}",
                        PChar->getName(),
                        PChar->id,
                        PChar->getZone(),
+                       reason,
                        summary.speed,
                        limit,
                        summary.rate,

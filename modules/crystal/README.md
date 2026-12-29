@@ -10,19 +10,25 @@ file and adds `crystal/cpp`. A new file in `phoenix/cpp` has to be added to that
 
 ## Speed check
 
-`cpp/speed_check.cpp` flags players who cover more ground per second of server time than their speed allows, such as
-a PCSX2 player running the emulator faster than real time. It checks every position update (about 2.5 a second)
-and flags a player who gets more than 3 seconds ahead of the allowed distance, so lag does not flag anyone.
-GMs, charmed players and events are skipped.
+`cpp/speed_check.cpp` flags players who cover more ground per second of server time than their speed allows. It
+checks every position update and flags a player who gets more than 3 seconds ahead of the allowed distance, so lag does
+not flag anyone. GMs, charmed players and events are skipped.
 
-Settings are in `map.lua`. `SPEED_CHECK_MODE`: 0 is off, 1 only logs, 2 warns and then kicks, 3 kicks at once. A warning
-lasts until the player logs out. `SPEED_CHECK_TOLERANCE` is how far over their speed a player may average, and
+A second check is for PS2 clients only, and also works while the player stands still. They send an update about every
+0.4 seconds by their own clock, so a sped-up client sends them faster. A client that gets more than 5 seconds of updates
+ahead is flagged. A bad connection only makes a client send less often. The PC client's rate has not been measured.
+
+Settings are in `map.lua`. `SPEED_CHECK_MODE` is one of:
+
+- 0: Off.
+- 1: Log only. Nobody is warned or kicked. Also logs each player's measured speed every 10 updates.
+- 2: Warn, then kick if it happens again before the player logs out.
+- 3: Kick at once, without a warning.
+
+`SPEED_CHECK_TOLERANCE` is how far over the allowed speed or update rate a player may average, and
 `SPEED_CHECK_WARN_MSG` is the warning text.
 
 Every warning and kick goes to the map log and the `audit_speed` table (`sql/audit_speed.sql`, applied by `dbtool`).
-Rows with `enforced` = 0 come from mode 1. The speed is the average of the last 10 updates or fewer. One very large
-move among normal ones is more likely a position hack than a sped-up emulator. Mode 1 also writes each player's measured
-speed to the debug log every 10 updates.
 
 ## Legacy client events
 
