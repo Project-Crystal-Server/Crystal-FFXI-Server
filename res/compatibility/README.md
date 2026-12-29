@@ -133,7 +133,8 @@ This one is a set, not a map. The record values are event numbers.
   and other events with two or more. Since these are 2010 indexes, a new `entity_map.bin` hint needs no regeneration.
 - **Server use**: `IdMaps::cutscene(zone, event)`, read by `src/map/compatibility/cutscene.cpp`, which sends an
   event's actors as soon as it starts instead of waiting for the client to request each one (0x016, one every ~4 s).
-  Optional: without the file no actors are sent ahead.
+  Optional: without the file no actors are sent ahead. A listed actor that is a mob the player can't see is sent
+  hidden when the client requests it (the Shadow Lords in Throne Room event 32004).
 - **Coverage**: 200 zones, 4,283 events, 23,732 actors (272 with no index today).
 - **Generator**: `tools/compat/cutscene_map.py`, run by `build_maps.sh`.
 
