@@ -220,3 +220,65 @@ or mob also has to leave `modules/crystal/data/zones/*/npcs.yaml` or `mobs.yaml`
 
 **The ToAU records (zones 46-79) were rebuilt from the `20100904_2` install.** They had been built from the `20100617`
 client's files. In zones 61, 68, 70 and 79 this mapped 173 more NPCs and mobs that the Crystal module still hides.
+
+## Checking a file
+
+A reader that follows the loader exactly, handy for sanity checks:
+
+```python
+import struct
+
+def read_zone_table(path, magic):
+    d = open(path, 'rb').read()
+    assert d[:8] == magic, 'wrong magic'
+    count = struct.unpack_from('<I', d, 8)[0]
+    off, zones = 12, {}
+    for _ in range(count):
+        zone, n = struct.unpack_from('<HI', d, off)
+        zones[zone] = list(struct.unpack_from('<%dH' % n, d, off + 6))
+        off += 6 + 2 * n
+    assert off == len(d), 'trailing bytes or truncated'
+    return zones
+
+def has_item(path, item_id):
+    d = open(path, 'rb').read()
+    assert d[:8] == b'PS2ITM01' and len(d) == 8 + 0x2000
+    return bool(d[8 + (item_id >> 3)] & (1 << (item_id & 7)))
+
+entities = read_zone_table('entity_map.bin', b'PS2ENT01')
+print(entities[232][0x56])          # 86: Port San d'Oria, Home Point #1 -> 2010 index 0x56
+```
+
+Expected values for the shipped `20100904_2` set: `dialog_map.bin` 243 zones, `entity_map.bin` 256, `events.bin` 255,
+`cutscene_map.bin` 200, and an `items.bin` of exactly 8,200 bytes.
+
+## Adding another client version
+
+Make a new directory `res/compatibility/<version>/` (the client's patch.ver version string, e.g. `30100317_3`) with
+`dialog_map.bin`, `entity_map.bin`, `events.bin` and `items.bin` built from that install (and `cutscene_map.bin` if its
+client requests cutscene actors one by one), and optionally a `versions.txt` listing further version strings or `0x00A Ver`
+values the same release serves (one per line, a Ver in hex with `0x` or in decimal, `#` starts a comment). The first digit
+of a version string is its platform: `2` PS2, `3` PC, `4` Xbox 360 (no releases yet). Strings in `versions.txt` for another
+platform are ignored with a warning.
+
+Then add the version to its platform's `addReleases` in `src/compatibility/platforms/` (`pc.cpp`, `ps2.cpp`):
+`makeRelease("<version>", "<description>", "<protocol>")`.
+
+## Protocols
+
+A protocol (`src/map/compatibility/protocol.h`) is the table of packet translators one generation of clients needs.
+`legacy` (`src/map/compatibility/protocols/legacy/`) is the base, with every translator; PC `30090710_2`, PC
+`30100317_3` and PS2 `20100904_2` all speak it. A version that is mostly legacy but lays out a few packets its own way
+gets a protocol that extends legacy and overrides just those packets (`Protocol("legacy-2013", legacy())`, then
+`s2c` / `c2s` / `handles` for what differs); see the example in `protocol.h`. Add it to `protocols::find` in
+`src/map/compatibility/protocols/protocols.cpp`, then name it in the platform's release list
+(`src/compatibility/platforms/`). The legacy protocol is documented in the FFXI-PS2 repo (`docs/packets/`).
+
+Releases (`src/compatibility/releases.h`) are shared by the map and the search server: both match a client's
+version string to its release the same way, and the release names its protocol. The search server's side of a
+protocol is a `SearchLayout` (`src/search/compatibility/search_layout.h`): area width, entry tags, name filter bits,
+linkshell count, auction history header and item filtering. Legacy's is in
+`src/search/compatibility/protocols/legacy/search_layout.cpp`; an extension that changes search packets copies it and
+registers its own in `src/search/compatibility/search_layout.cpp`. A protocol with no layout registered gets today's.
+The rest of the search server reads the layout's fields and has no platform, version or protocol knowledge of its own.
+Auction lists are filtered with the release's own `items.bin`, if its layout has `filterItems` set (legacy's does).
