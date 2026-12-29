@@ -10,9 +10,9 @@ generated on a machine that has both installs (`tools/compat/`) and read by the 
 
 | File | Magic | Kind | Maps | Shipped `20100904_2` |
 |---|---|---|---|---|
-| `dialog_map.bin` | `PS2DLG01` | per-zone table | today's dialog line → 2010 line | 4,647,896 B, 243 zones |
+| `dialog_map.bin` | `PS2DLG01` | per-zone table | today's dialog line → 2010 line | 4,647,964 B, 243 zones |
 | `entity_map.bin` | `PS2ENT01` | per-zone table | today's static entity index → 2010 index (and back) | 218,022 B, 256 zones |
-| `events.bin` | `PS2EVT01` | per-zone set | the event numbers each zone's 2010 event files carry | 45,074 B, 255 zones |
+| `events.bin` | `PS2EVT01` | per-zone set | the event numbers each zone's 2010 event files carry | 45,194 B, 255 zones |
 | `cutscene_map.bin` | `PS2CUT01` | per-zone lists | 2010 event → the actors it uses (2010 indexes) | 65,808 B, 200 zones |
 | `items.bin` | `PS2ITM01` | bitset | the item ids the 2010 install has | 8,200 B |
 
@@ -64,10 +64,16 @@ the values mean.
   `console_s2c_1c.cpp`) then drops the packet instead of showing the wrong text.
 - **`hasZone(zone)`** is true when the zone has a record here, which is how the server knows the install has that
   zone's dialog at all.
-- **Coverage**: 243 zones, ids 1..252, 2,323,213 entries of which 1,941,842 are mapped (the largest zone table has 19,411
+- **Coverage**: 243 zones, ids 1..252, 2,323,247 entries of which 1,954,346 are mapped (the largest zone table has 19,413
   lines).
 - **Generator**: `tools/compat/dialog_map.py`. It aligns the two line lists in order (`align.py`, `difflib.SequenceMatcher`),
-  then falls back to an exact text match for lines the alignment missed.
+  then falls back to an exact text match for lines the alignment missed. Lines that were only reworded a little, or had a
+  typo fixed, are paired last (`dialog_near.py`): at least 90% alike, between the same two aligned neighbours, with the
+  same control codes and no different number, name or word such as "minor". Pairs those rules refuse can be added by hand
+  to its `HINTS`, and `dialog_reviewed_<version>.tsv` lists reworded texts accepted by review, for lines at the same place
+  between linked neighbours. Some of those are menus with fewer options in the older client.
+  `build_maps.sh` lists the near matches, least alike first, in `$TMPDIR/dialog_near_<version>.txt`
+  (`/tmp` if unset): read it before using the file.
 
 ### `entity_map.bin`: static NPC indices
 
@@ -82,7 +88,7 @@ the values mean.
   0x016, 0x01A, 0x05B). An entity with no counterpart makes the translator drop the packet. In the other direction a
   client request for a 2010 index that nothing maps to is dropped too, which is what stalls the client if it needs
   that actor (see the Home Point note below).
-- **Coverage**: 256 zones (ids 0..255), 108,237 entries of which 83,548 are mapped (the largest zone has 1,015 entries).
+- **Coverage**: 256 zones (ids 0..255), 108,237 entries of which 83,728 are mapped (the largest zone has 1,015 entries).
   Example, zone 232 (Port San d'Oria): `[0x55] = 0x55`, `[0x56] = 0x56` (Home Point #1, added by the suffix pass),
   `[0x57] = 0xFFFF` (Home Point #2, no 2010 equivalent), `[0x5B] = 0x57`.
 - **`hasZoneData(zone)`** is true if the zone has a record in `dialog_map.bin` or `entity_map.bin`. When both files are
@@ -97,13 +103,17 @@ the values mean.
   required actor.
 - **Hints pass**: `tools/compat/entity_map_hints.py` adds pairs that were checked by hand, listed per client version in
   its `HINTS` table. They cover unnamed actors whose events were reworked after the older client shipped, so neither
-  the event alignment nor the suffix pass can find them. 
+  the event alignment nor the suffix pass can find them. A hint replaces whatever the alignment picked for that pair.
   - **Adding one**: append `(zone, today's index, older index, why)` to the version's list, once you have checked that
     both are the same actor (the event that needs it, its place in the cast, its neighbours' mapping). A wrong pair
     shows today's NPC to the older client, and the Crystal module's NPC lists follow this map.
   - **Finding candidates**: `python entity_map_hints.py --suggest <version> <entity_map.bin>` (with `XI_OLD` and
     `XI_OLD_HIGH_SHIFT` set) lists unmapped 2010 event actors whose neighbours both map with the same offset onto a
     free index of today. It only prints them: the rule also finds wrong pairs, so check each one before adding it.
+  - **Server numbering**: indexes of today in this file are the server's. The PC client can be newer, with an NPC more in a
+    zone and every later one an index further. `RENUMBERED` takes those entries out (25 field zones, 183 and 243) and only
+    applies while the client's list has the length noted there: check it again when the PC client is updated, and drop a
+    zone once the server's ids have caught up. `EMPTY_ZONES` adds the zones the older client has no NPC list for.
 
 ### `events.bin`: events the 2010 client has
 
@@ -119,7 +129,7 @@ This one is a set, not a map. The record values are event numbers.
   server ends its side of the event without the finish handler and logs
   `legacy: [zone-in ]event <event> in zone <zone> is not in the legacy data; skipped for <name>`. Without the file (or
   when it is empty) every event is allowed.
-- **Coverage**: 255 zones, 21,766 events in total (the largest zone has 976).
+- **Coverage**: 255 zones, 21,826 events in total (the largest zone has 976).
 - **Not checked**: that an event's *script* matches today's; only that it exists. See `docs/event-compare.md` and
   `docs/event-params.md` for the script comparison.
 - **Generator**: `tools/compat/event_map.py`.
@@ -135,7 +145,7 @@ This one is a set, not a map. The record values are event numbers.
   event's actors as soon as it starts instead of waiting for the client to request each one (0x016, one every ~4 s).
   Optional: without the file no actors are sent ahead. A listed actor that is a mob the player can't see is sent
   hidden when the client requests it (the Shadow Lords in Throne Room event 32004).
-- **Coverage**: 200 zones, 4,283 events, 23,732 actors (272 with no index today).
+- **Coverage**: 200 zones, 4,283 events, 23,732 actors (4 with no index today).
 - **Generator**: `tools/compat/cutscene_map.py`, run by `build_maps.sh`.
 
 ### `items.bin`: item ids the 2010 install has
@@ -147,7 +157,7 @@ offset  size    field
 ```
 
 - A set bit means the 2010 install has a real record for that item (a name other than the `.` placeholder). The shipped
-  file has 12,392 items.
+  file has 12,413 items.
 - **Server use**: `IdMaps::hasItem(id)`. Items the client lacks are kept away from it. Item `0` and `0xFFFF` (gil) are always
   allowed by the code; the generator also sets the bit for gil. Without the file every item is allowed.
 - **Generator**: `tools/compat/item_map.py`. It reads the item DATs (0xC00-byte records, bytes rotated by 5, `u32` id first) from
@@ -184,8 +194,8 @@ sh build_maps.sh <older install root> <cache tag> <version> [high shift]
 
 `build_maps.sh` sets `XI_OLD`, `XI_OLD_TAG` and `XI_OLD_HIGH_SHIFT`, then runs the five generators
 (`dialog_map.py`, `entity_map.py`, `item_map.py`, `event_map.py`, `cutscene_map.py`) and writes into this repository's
-`res/compatibility/<version>/`. Right after `entity_map.py` it runs the hints pass for `<version>` and then the suffix
-pass, both in place on `entity_map.bin`. Everything reads the installs through `ffxidat.py`, so both must be present on
+`res/compatibility/<version>/`. Right after `entity_map.py` it runs the suffix pass and then the hints pass for
+`<version>`, both in place on `entity_map.bin`. Everything reads the installs through `ffxidat.py`, so both must be present on
 the machine:
 
 | Variable | Meaning |
@@ -203,15 +213,13 @@ python entity_map_hints.py <version> <in entity_map.bin> [<out entity_map.bin>]
 XI_OLD=<older install root> XI_OLD_HIGH_SHIFT=1320 python entity_map_suffix.py <in entity_map.bin> [<out entity_map.bin>]
 ```
 
-**Caveat: the shipped files are not reproducible from the install used for this work.** Regenerating from the install this work was done on (the FFXI-PS2 repo's `install/image/ffxi`) gives `entity_map.bin` with 243 zones (shipped: 256) and `items.bin` with 12,413 items (shipped: 12,392), and the bytes differ. The shipped maps were built from different inputs. The retail build is `20100904` plus a ROM4 update that is kept apart in that repo (`rom4-new/`), and which of the two states was installed when the shipped files were built is not recorded. Until that is settled, treat the shipped files as the reference, patch them rather than regenerating them, and compare any regenerated file against them (zone counts, `cmp`) before replacing one. To patch `entity_map.bin`, add the pair to `HINTS` and run the hints pass on the file in place (`python entity_map_hints.py <version> <file> <file>`). The Crystal module's NPC lists follow this map, so a newly mapped NPC also has to leave `modules/crystal/data/zones/*/npcs.yaml`.
+**`entity_map.bin` can be rebuilt from nothing:** `entity_map.py`, the suffix pass and the hints pass give the shipped
+`20100904_2` file. So a change made to the file by hand has to go into `HINTS` too, or the next build drops it. To add a single pair, put it in `HINTS` and run the hints pass on the file in place
+(`python entity_map_hints.py <version> <file> <file>`). The Crystal module's NPC lists follow this map, so a newly mapped NPC
+or mob also has to leave `modules/crystal/data/zones/*/npcs.yaml` or `mobs.yaml`.
 
-**The Arrapago Reef records (zone 54) were rebuilt from the `20100904_2` install**, in `entity_map.bin` and
-`dialog_map.bin`. All of the ToAU records (zones 46-79) had been built from the `20100617` client's files and fit that dump,
-not `20100904_2`. The others still do: the entity records of zones 61, 68, 70 and 79 and the dialog records of zones 46-48,
-50-53 and 55-79. `events.bin` also got the events missing from zones 51 (16-22), 54 (34, 35) and 65 (227), which missions
-and quests use; zone 70 still lacks 420-429 and 450-499.
-
-On Windows the event generator needs the `TMP` environment variable (it caches the parsed event files there).
+**The ToAU records (zones 46-79) were rebuilt from the `20100904_2` install.** They had been built from the `20100617`
+client's files. In zones 61, 68, 70 and 79 this mapped 173 more NPCs and mobs that the Crystal module still hides.
 
 ## Checking a file
 
@@ -247,10 +255,14 @@ Expected values for the shipped `20100904_2` set: `dialog_map.bin` 243 zones, `e
 ## Adding another client version
 
 Make a new directory `res/compatibility/<version>/` (the client's patch.ver version string, e.g. `30100317_3`) with
-the four files built from that install (and `cutscene_map.bin` if its client requests cutscene actors one by one), and
-optionally a `versions.txt` listing further version strings or `0x00A Ver` values the same profile serves (one per
-line, `#` starts a comment). Then add the version to its platform's factory in
-`src/compatibility/platforms/` (`pc.cpp`, `ps2.cpp`) with the protocol it speaks.
+`dialog_map.bin`, `entity_map.bin`, `events.bin` and `items.bin` built from that install (and `cutscene_map.bin` if its
+client requests cutscene actors one by one), and optionally a `versions.txt` listing further version strings or `0x00A Ver`
+values the same release serves (one per line, a Ver in hex with `0x` or in decimal, `#` starts a comment). The first digit
+of a version string is its platform: `2` PS2, `3` PC, `4` Xbox 360 (no releases yet). Strings in `versions.txt` for another
+platform are ignored with a warning.
+
+Then add the version to its platform's `addReleases` in `src/compatibility/platforms/` (`pc.cpp`, `ps2.cpp`):
+`makeRelease("<version>", "<description>", "<protocol>")`.
 
 ## Protocols
 
@@ -267,5 +279,6 @@ version string to its release the same way, and the release names its protocol. 
 protocol is a `SearchLayout` (`src/search/compatibility/search_layout.h`): area width, entry tags, name filter bits,
 linkshell count, auction history header and item filtering. Legacy's is in
 `src/search/compatibility/protocols/legacy/search_layout.cpp`; an extension that changes search packets copies it and
-registers its own in `search_layout.cpp`. The rest of the search server reads the layout's fields and has no platform, version or
-protocol knowledge of its own. Auction lists are filtered with the release's own `items.bin`.
+registers its own in `src/search/compatibility/search_layout.cpp`. A protocol with no layout registered gets today's.
+The rest of the search server reads the layout's fields and has no platform, version or protocol knowledge of its own.
+Auction lists are filtered with the release's own `items.bin`, if its layout has `filterItems` set (legacy's does).

@@ -386,14 +386,6 @@ npcs:
     status:   disappear
     widescan: false
 
-  17740126: # Bongo
-    status:   disappear
-    widescan: false
-
-  17740127: # Fandango
-    status:   disappear
-    widescan: false
-
   17740128: # Bashraf
     status:   disappear
     widescan: false
