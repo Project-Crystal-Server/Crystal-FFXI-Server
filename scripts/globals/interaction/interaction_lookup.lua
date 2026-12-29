@@ -63,6 +63,24 @@ local function addHandler(thirdLevel, thirdLevelKey, handler, metatable)
     table.insert(thirdLevel[thirdLevelKey], setmetatable({ handler = handler }, metatable))
 end
 
+-- The following keys are restricted in CI to function definitions, but to preserve
+-- backwards-compatibility and ease of use in this system, wrap them in tables if
+-- encountered.
+local wrappedDefinitions =
+{
+    ['onZoneIn']    = true,
+    ['onZoneOut']   = true,
+    ['afterZoneIn'] = true,
+}
+
+local function wrapZoneFunction(secondLevelKey, thirdLevel)
+    if wrappedDefinitions[secondLevelKey] and type(thirdLevel) == 'function' then
+        return { thirdLevel }
+    end
+
+    return thirdLevel
+end
+
 -- Parse out handler information into a table for future lookup
 -- Table structure is:
 --  i.e. data[123]['Miene']['onTrigger'] =
@@ -87,24 +105,7 @@ local function addHandlers(secondLevel, lookupSecondLevel, checkFunc, container)
 
     -- Loop through the given second level table, and add them to lookup as needed
     for secondLevelKey, thirdLevel in pairs(secondLevel) do
-        -- The following keys are restricted in CI to function definitions, but to preserve
-        -- backwards-compatibility and ease of use in this system, wrap them in tables if
-        -- encountered.
-        local wrappedDefinitions =
-        {
-            'onZoneIn',
-            'onZoneOut',
-            'afterZoneIn',
-        }
-
-        for _, keyName in ipairs(wrappedDefinitions) do
-            if
-                secondLevelKey == keyName and
-                type(thirdLevel) == 'function'
-            then
-                thirdLevel = { thirdLevel }
-            end
-        end
+        thirdLevel = wrapZoneFunction(secondLevelKey, thirdLevel)
 
         lookupSecondLevel[secondLevelKey] = lookupSecondLevel[secondLevelKey] or {}
 
@@ -124,6 +125,8 @@ end
 local function removeHandlersMatching(secondLevel, lookupSecondLevel, condition)
     for secondLevelKey, thirdLevel in pairs(secondLevel) do
         if lookupSecondLevel[secondLevelKey] then
+            -- Added wrapped, so they have to be looked up wrapped too
+            thirdLevel = wrapZoneFunction(secondLevelKey, thirdLevel)
 
             -- Take care of short-hand action definitions that are made into onTrigger handlers
             local onTriggerHandler = actionUtil.parseActionDef(thirdLevel)

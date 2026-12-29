@@ -30,9 +30,12 @@
 #include "map_session.h"
 #include "packets/basic.h"
 #include "packets/char_status.h"
+#include "packets/entity_update.h"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace compatibility::cutscene
@@ -120,6 +123,38 @@ void queueEntitiesForCutscene(CCharEntity* PChar, const std::vector<uint16>& act
     ShowDebugFmt("compatibility: sent {} of {} actors ahead for event {} in zone {} to {}", sent, listed, event, zone, PChar->getName());
 }
 
+// Sends a mob the event lists but the client doesn't have: one that isn't spawned, has despawned, or is out of range.
+// The request handler doesn't answer for mobs, and the client waits forever for a missing actor. The packet shows the
+// mob hidden and idle, since the client also waits for an actor in its battle or death pose.
+void sendMobActor(const Profile& profile, CCharEntity* PChar, const uint16 actIndex)
+{
+    const auto zone = static_cast<uint16>(PChar->getZone());
+    const auto old  = profile.maps().actIndexToOld(zone, actIndex);
+    const auto list = profile.maps().cutscene(zone, PChar->currentEvent->eventId);
+    if (!old || std::ranges::find(list, *old) == list.end())
+    {
+        return;
+    }
+
+    auto* PMob = PChar->GetEntity(actIndex, TYPE_MOB);
+    if (PMob == nullptr || PChar->SpawnMOBList.contains(PMob->id))
+    {
+        return;
+    }
+
+    auto packet = std::make_unique<CEntityUpdatePacket>(PMob, ENTITY_SPAWN, UPDATE_ALL_MOB);
+
+    packet->ref<uint16>(0x1A) = 0;                                         // no target
+    packet->ref<uint8>(0x1E)  = 100;                                       // HPP
+    packet->ref<uint8>(0x1F)  = static_cast<uint8>(xi::Animation::None);   // pose
+    packet->ref<uint8>(0x20)  = static_cast<uint8>(xi::Status::Disappear); // hidden
+    packet->ref<uint8>(0x28) &= static_cast<uint8>(~0x48);                 // not dying, not triggerable
+    packet->ref<uint8>(0x2A)  = 0;                                         // no animation sub
+    packet->ref<uint32>(0x2C) = 0;                                         // no claim
+
+    PChar->pushPacket(std::move(packet));
+}
+
 } // namespace
 
 void beforeDispatch(MapSession* PSession, CCharEntity* PChar, CBasicPacket& packet)
@@ -132,7 +167,9 @@ void beforeDispatch(MapSession* PSession, CCharEntity* PChar, CBasicPacket& pack
     // What an event still waits for, after the actors sent ahead (the index is today's: translateC2S ran).
     if (packet.getType() == 0x016 && PChar->isInEvent())
     {
-        ShowDebugFmt("compatibility: {} requested actor {:#05x} during event {}", PChar->getName(), packet.ref<uint16>(0x04), PChar->currentEvent->eventId);
+        const auto actIndex = packet.ref<uint16>(0x04);
+        ShowDebugFmt("compatibility: {} requested actor {:#05x} during event {}", PChar->getName(), actIndex, PChar->currentEvent->eventId);
+        sendMobActor(*PSession->client.profile, PChar, actIndex);
         return;
     }
 

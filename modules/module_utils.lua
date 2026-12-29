@@ -40,10 +40,14 @@ end
 function applyOverride(base_table, name, func, fullname, filename)
     local old = base_table[name]
 
+    -- Read globals from the original environment, not through the previous override's: LuaJIT stops with
+    -- "loop in gettable" once about 100 overrides of one function are chained.
     local thisenv = getfenv(old)
+    local oldMeta = getmetatable(thisenv)
+    local baseEnv = oldMeta and oldMeta.overrideBase or thisenv
 
     local env = { super = old }
-    setmetatable(env, { __index = thisenv })
+    setmetatable(env, { __index = baseEnv, overrideBase = baseEnv })
 
     setfenv(func, env)
 

@@ -263,6 +263,11 @@ xi.settings.map =
 
     -- Todo = other logging including anti-cheat messages
 
+    -- Anti-Speedhacking
+    SPEED_CHECK_MODE      = 1,    -- 0 off, 1 log only, 2 warning and kick, 3 kick immediately.
+    SPEED_CHECK_TOLERANCE = 1.25, -- How far over their allowed speed a player may average before being flagged. 1.25 = 25% faster. Raise it if honest players get flagged.
+    SPEED_CHECK_WARN_MSG  = "Speed hack detected. Knock it off or you will be kicked. Repetitive abusers will be banned.", -- Max 150 characters.
+
     -- Chat Audit[logging] settings
     AUDIT_CHAT      = false,
     AUDIT_SAY       = false,
