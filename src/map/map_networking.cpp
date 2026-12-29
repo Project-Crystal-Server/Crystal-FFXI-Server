@@ -324,7 +324,7 @@ int32 MapNetworking::recv_parse(uint8* buff, size_t* buffsize, MapSession* PSess
             expansions = rsetBuild->get<uint32>("client_expansions");
         }
         PSession->client = compatibility::identify(loginPacket.sPlatform, loginPacket.Ver, build, expansions);
-        ShowInfoFmt("recv_parse: charid {} from {}: client {}", packetCharID, ipp.toString(), PSession->client.describe());
+        ShowDebugFmt("recv_parse: charid {} from {}: client {}", packetCharID, ipp.toString(), PSession->client.describe());
         if (PSession->client.console() && !PSession->client.translated())
         {
             ShowWarningFmt("recv_parse: charid {}: no translation profile for this console build; it gets today's packets as they are", packetCharID);
@@ -414,7 +414,7 @@ int32 MapNetworking::recv_parse(uint8* buff, size_t* buffsize, MapSession* PSess
         // accepted, and the client drops every datagram that is not newer than that (it never recovers).
         if (PSession->blowfish.status == BLOWFISH_WAITING || PSession->blowfish.status == BLOWFISH_PENDING_ZONE)
         {
-            ShowInfoFmt("recv_parse: charid {} from {}: 0x00A starts the sequence (retry {})", packetCharID, ipp.toString(), loginPacket.unknown00);
+            ShowDebugFmt("recv_parse: charid {} from {}: 0x00A starts the sequence (retry {})", packetCharID, ipp.toString(), loginPacket.unknown00);
 
             PSession->client_packet_id = 0;
             PSession->server_packet_id = 0;
@@ -718,12 +718,12 @@ int32 MapNetworking::send_parse(uint8* buff, size_t* buffsize, MapSession* PSess
 
                     incrementKeyAfterEncrypt = true;
 
-                    ShowInfoFmt("send_parse: charid {}: 0x00B state {} to {} in datagram {} (client acked {})",
-                                PSession->charID,
-                                static_cast<uint32>(PSession->zone_type),
-                                PSession->zone_ipp.toString(),
-                                PSession->server_packet_id,
-                                PSession->client_packet_id);
+                    ShowDebugFmt("send_parse: charid {}: 0x00B state {} to {} in datagram {} (client acked {})",
+                                 PSession->charID,
+                                 static_cast<uint32>(PSession->zone_type),
+                                 PSession->zone_ipp.toString(),
+                                 PSession->server_packet_id,
+                                 PSession->client_packet_id);
 
                     if (PSession->zone_type != GP_GAME_LOGOUT_STATE::LOGOUT)
                     {
