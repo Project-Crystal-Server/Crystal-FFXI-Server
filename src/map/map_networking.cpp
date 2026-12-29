@@ -303,6 +303,17 @@ int32 MapNetworking::recv_parse(uint8* buff, size_t* buffsize, MapSession* PSess
 
         if (PSession->charID != 0 && PSession->charID != packetCharID)
         {
+            // The old character has logged out and its session only stays to resend the 0x00B. A client logging in
+            // another character got that 0x00B, so give up the address. handle_incoming_packet still holds PSession, so
+            // stop here: the client's next 0x00A creates the new session.
+            if (PSession->zone_type == GP_GAME_LOGOUT_STATE::LOGOUT && PSession->PChar == nullptr && hasLobbySession(packetCharID, ipp))
+            {
+                ShowDebugFmt("recv_parse: charid {} from {} replaced already logged out charid {} from same ip", packetCharID, ipp.toString(), PSession->charID);
+                PSession->shuttingDown = 0; // its account session is already deleted, and one there now is a new login
+                mapSessions_.destroySession(PSession);
+                return -1;
+            }
+
             ShowWarningFmt("recv_parse: 0x00A for charid {} from {} dropped, that address belongs to charid {}", packetCharID, ipp.toString(), PSession->charID);
             return -1;
         }
